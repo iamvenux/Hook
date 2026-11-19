@@ -6,7 +6,17 @@ import 'home.dart';
 import 'home_socorrista_screen.dart';
 import 'api_service.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Descobre em qual endereço o XAMPP responde (localhost no Chrome,
+  // 10.0.2.2 no emulador, IP do PC no celular). Não travamos a abertura
+  // do app por causa disso: se demorar, segue com o palpite padrão.
+  await ApiService.descobrirServidor().timeout(
+    const Duration(seconds: 8),
+    onTimeout: () => null,
+  );
+
   runApp(const HookApp());
 }
 

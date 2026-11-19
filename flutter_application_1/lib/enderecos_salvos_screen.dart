@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'enderecos_store.dart';
@@ -52,12 +53,36 @@ class _EnderecosSalvosScreenState extends State<EnderecosSalvosScreen> {
     return null;
   }
 
+  /// Última posição conhecida do aparelho (sem pedir GPS novo).
+  /// Serve só para a busca e o mapa começarem perto de você.
+  Future<LatLng?> _posicaoConhecida() async {
+    try {
+      // No emulador essa chamada pode demorar ou nunca responder: depois
+      // de 3 s segue sem posição, em vez de travar a tela.
+      final p = await Geolocator.getLastKnownPosition().timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => null,
+      );
+
+      if (p != null) return LatLng(p.latitude, p.longitude);
+    } catch (_) {
+      // sem posição: a busca procura no Brasil inteiro
+    }
+
+    return null;
+  }
+
   Future<void> _adicionar({String? tipoInicial}) async {
+    final aqui = await _posicaoConhecida();
+
+    if (!mounted) return;
+
     final r = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(
         builder: (_) => EnderecoOverlay(
           enderecoAtual: '',
+          coordenadaAtual: aqui,
           titulo: tipoInicial == 'casa'
               ? 'Endereço de casa'
               : tipoInicial == 'trabalho'

@@ -40,13 +40,44 @@ $veiculoId = intval(
     $dados["veiculo_id"] ?? 0
 );
 
-if ($usuarioId <= 0 || $veiculoId <= 0) {
+// Com "remover" (ou sem veiculo_id) a conta fica SEM veículo padrão.
+$remover = !empty($dados["remover"]) || $veiculoId <= 0;
+
+if ($usuarioId <= 0) {
     http_response_code(400);
 
     echo json_encode([
         "sucesso" => false,
         "mensagem" => "Dados inválidos."
     ]);
+
+    exit;
+}
+
+if ($remover) {
+    $stmt = $conn->prepare("
+        UPDATE veiculos
+        SET padrao = 0
+        WHERE usuario_id = ?
+    ");
+
+    $stmt->bind_param("i", $usuarioId);
+
+    if (!$stmt->execute()) {
+        http_response_code(500);
+
+        echo json_encode([
+            "sucesso" => false,
+            "mensagem" => "Não foi possível remover o veículo padrão."
+        ], JSON_UNESCAPED_UNICODE);
+
+        exit;
+    }
+
+    echo json_encode([
+        "sucesso" => true,
+        "mensagem" => "Agora você não tem veículo padrão."
+    ], JSON_UNESCAPED_UNICODE);
 
     exit;
 }

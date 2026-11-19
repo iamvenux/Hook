@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiException implements Exception {
   final String mensagem;
@@ -24,16 +25,107 @@ class ApiService {
       ApiService._();
 
   // ============================================================
-  // URL
+  // ENDEREÇO DO SERVIDOR (XAMPP)
   // ============================================================
+  // Cada lugar onde o app roda alcança o XAMPP por um endereço
+  // diferente: no Chrome é localhost, no emulador Android é 10.0.2.2 e
+  // no celular físico é o IP do PC na rede. Em vez de trocar o código a
+  // cada teste, o app pergunta "quem responde?" e guarda o que
+  // funcionou (em SharedPreferences, por instalação).
 
-  static String get baseUrl {
+  /// IP do PC na rede local. Confira com `ipconfig` no Prompt e troque
+  /// aqui se mudar — é o único lugar.
+  static const String ipDoPc = '192.168.0.7';
+
+  static const String _caminho = '/flutter_application_1/backend';
+
+  static const String _chaveHost = 'host_servidor';
+
+  static String? _host;
+
+  /// Endereços testados, na ordem. O primeiro da lista também é o
+  /// palpite usado enquanto a descoberta não terminou.
+  static List<String> get _candidatos {
     if (kIsWeb) {
-      return 'http://localhost/flutter_application_1/backend/api';
+      return const ['localhost', ipDoPc];
     }
 
-    // Celular físico
-    return 'http://192.168.0.7/flutter_application_1/backend/api';
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      // 10.0.2.2 é como o emulador Android chama o PC onde ele roda.
+      return const ['10.0.2.2', ipDoPc];
+    }
+
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return const ['localhost', ipDoPc];
+    }
+
+    return const ['localhost', ipDoPc];
+  }
+
+  static String get baseUrl =>
+      'http://${_host ?? _candidatos.first}$_caminho/api';
+
+  /// Endereço em uso (para mostrar numa tela de erro, por exemplo).
+  static String get servidorEmUso => _host ?? _candidatos.first;
+
+  /// Descobre sozinho qual endereço alcança o XAMPP.
+  /// Devolve o host que respondeu, ou null se nenhum respondeu.
+  static Future<String?> descobrirServidor({bool forcar = false}) async {
+    if (_host != null && !forcar) return _host;
+
+    SharedPreferences? prefs;
+    String? salvo;
+
+    try {
+      prefs = await SharedPreferences.getInstance();
+      salvo = prefs.getString(_chaveHost);
+    } catch (_) {
+      // Sem preferências salvas: segue só com os candidatos.
+    }
+
+    // O que funcionou na última vez é testado primeiro.
+    final lista = <String>[
+      if (salvo != null && salvo.isNotEmpty) salvo,
+      ..._candidatos.where((c) => c != salvo),
+    ];
+
+    for (final host in lista) {
+      if (await _responde(host)) {
+        _host = host;
+
+        try {
+          await prefs?.setString(_chaveHost, host);
+        } catch (_) {
+          // Não conseguiu guardar: só perde o atalho da próxima vez.
+        }
+
+        debugPrint('Hook: servidor em http://$host$_caminho');
+
+        return host;
+      }
+    }
+
+    debugPrint(
+      'Hook: nenhum servidor respondeu. Testei: ${lista.join(", ")}. '
+      'Confira se o Apache está ligado e se o IP do PC ainda é $ipDoPc '
+      '(veja com ipconfig).',
+    );
+
+    return null;
+  }
+
+  /// O backend responde neste endereço? (index.php devolve um JSON curto)
+  static Future<bool> _responde(String host) async {
+    try {
+      final resposta = await http
+          .get(Uri.parse('http://$host$_caminho/index.php'))
+          .timeout(const Duration(seconds: 3));
+
+      // Qualquer resposta HTTP significa que o Apache está ali.
+      return resposta.statusCode < 500;
+    } catch (_) {
+      return false;
+    }
   }
 
   // ============================================================
@@ -103,6 +195,9 @@ class ApiService {
     required String email,
     required String senha,
   }) async {
+    // Se o app abriu antes do Apache subir, tenta achar o servidor agora.
+    await descobrirServidor();
+
     final response = await http
         .post(
           Uri.parse(
@@ -692,6 +787,8 @@ Future<Map<String, dynamic>> criarConta({
   String? placaGuincho,
   String? tipoGuincho,
 }) async {
+  await ApiService.descobrirServidor();
+
   final response = await http
       .post(
         Uri.parse(
@@ -1481,6 +1578,128 @@ Future<Map<String, dynamic>>
     return _decodificarResposta(response);
   }
 
+  /// Deixa a conta SEM veículo padrão (nenhum marcado).
+  Future<Map<String, dynamic>> removerVeiculoPadrao() async {
+    final id = _usuarioId;
+
+    if (id == null) {
+      throw ApiException(
+        'Usuário não identificado. Faça login novamente.',
+      );
+    }
+
+    if (_tipoUsuario != 'cliente') {
+      throw ApiException(
+        'Somente clientes podem definir veículo padrão.',
+      );
+    }
+
+    final response = await http
+        .post(
+          Uri.parse('$baseUrl/definir_veiculo_padrao.php'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({
+            'usuario_id': id,
+            'remover': true,
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+
+    return _decodificarResposta(response);
+  }
+
+  // ============================================================
+  // ENDEREÇOS SALVOS (banco de dados, por conta)
+  // ============================================================
+
+  Future<List<Map<String, dynamic>>> listarEnderecosSalvos() async {
+    final id = _usuarioId;
+
+    if (id == null) {
+      throw ApiException('Usuário não identificado. Faça login novamente.');
+    }
+
+    final response = await http
+        .get(
+          Uri.parse('$baseUrl/listar_enderecos_salvos.php?usuario_id=$id'),
+          headers: const {'Accept': 'application/json'},
+        )
+        .timeout(const Duration(seconds: 10));
+
+    final dados = await _decodificarResposta(response);
+    final lista = dados['enderecos'];
+
+    if (lista is! List) return [];
+
+    return lista
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+  }
+
+  /// Devolve o id definitivo do registro (o id enviado pode ser só um
+  /// identificador criado no aparelho para um endereço novo).
+  Future<String> salvarEnderecoSalvo({
+    required String id,
+    required String apelido,
+    required String tipo,
+    required String endereco,
+    required double lat,
+    required double lng,
+  }) async {
+    final usuarioId = _usuarioId;
+
+    if (usuarioId == null) {
+      throw ApiException('Usuário não identificado. Faça login novamente.');
+    }
+
+    final response = await http
+        .post(
+          Uri.parse('$baseUrl/salvar_endereco_salvo.php'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({
+            'usuario_id': usuarioId,
+            'id': id,
+            'apelido': apelido,
+            'tipo': tipo,
+            'endereco': endereco,
+            'lat': lat,
+            'lng': lng,
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+
+    final dados = await _decodificarResposta(response);
+
+    return (dados['id'] ?? id).toString();
+  }
+
+  Future<void> removerEnderecoSalvo(String id) async {
+    final usuarioId = _usuarioId;
+
+    if (usuarioId == null) {
+      throw ApiException('Usuário não identificado. Faça login novamente.');
+    }
+
+    final response = await http
+        .post(
+          Uri.parse('$baseUrl/remover_endereco_salvo.php'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({'usuario_id': usuarioId, 'id': id}),
+        )
+        .timeout(const Duration(seconds: 10));
+
+    await _decodificarResposta(response);
+  }
+
   // ============================================================
   // HISTÓRICO DO CLIENTE
   // ============================================================
@@ -1527,6 +1746,83 @@ Future<Map<String, dynamic>>
           ),
         )
         .toList();
+  }
+
+  // ============================================================
+  // HISTÓRICO DO MOTORISTA
+  // ============================================================
+
+  /// Atendimentos deste motorista, do mais recente para o mais antigo.
+  /// Devolve {'resumo': {...}, 'historico': [...]}.
+  /// Nota média recebida + avaliações que o próprio usuário deu.
+  Future<Map<String, dynamic>> listarAvaliacoes() async {
+    final id = _usuarioId;
+
+    if (id == null) {
+      throw ApiException('Usuário não identificado. Faça login novamente.');
+    }
+
+    final response = await http
+        .get(
+          Uri.parse('$baseUrl/listar_avaliacoes.php?usuario_id=$id'),
+          headers: const {'Accept': 'application/json'},
+        )
+        .timeout(const Duration(seconds: 12));
+
+    final dados = await _decodificarResposta(response);
+
+    final dadas = dados['dadas'];
+
+    return {
+      'recebidas': dados['recebidas'] is Map
+          ? Map<String, dynamic>.from(dados['recebidas'] as Map)
+          : <String, dynamic>{},
+      'dadas': dadas is List
+          ? dadas
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList()
+          : <Map<String, dynamic>>[],
+    };
+  }
+
+  Future<Map<String, dynamic>> listarHistoricoMotorista() async {
+    final id = _usuarioId;
+
+    if (id == null) {
+      throw ApiException(
+        'Usuário não identificado. Faça login novamente.',
+      );
+    }
+
+    if (_tipoUsuario != 'motorista') {
+      throw ApiException(
+        'Somente motoristas possuem histórico de atendimentos.',
+      );
+    }
+
+    final response = await http
+        .get(
+          Uri.parse(
+            '$baseUrl/listar_historico_motorista.php?motorista_id=$id',
+          ),
+          headers: const {'Accept': 'application/json'},
+        )
+        .timeout(const Duration(seconds: 12));
+
+    final dados = await _decodificarResposta(response);
+
+    final lista = dados['historico'];
+
+    return {
+      'resumo': dados['resumo'] is Map
+          ? Map<String, dynamic>.from(dados['resumo'] as Map)
+          : <String, dynamic>{},
+      'historico': lista is List
+          ? lista
+              .map((item) => Map<String, dynamic>.from(item as Map))
+              .toList()
+          : <Map<String, dynamic>>[],
+    };
   }
 
   // ============================================================

@@ -96,9 +96,20 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
 
   bool _modoMapa = false;
   late LatLng _pin;
+
+  // O pin começa numa posição padrão (capital). Só depois que a pessoa
+  // escolhe um ponto ele serve de referência para a busca — senão a
+  // busca procurava na cidade errada.
+  bool _pinEscolhido = false;
   String _enderecoPin = '';
   bool _resolvendoPin = false;
   GoogleMapController? _mapController;
+
+  // Se o Google Maps não criar o mapa em alguns segundos (chave sem o
+  // "Maps SDK for Android", sem internet...), mostramos um aviso no
+  // lugar da tela branca.
+  Timer? _timerMapa;
+  bool _mapaFalhou = false;
 
   bool get _temLocalizacaoAtual =>
       widget.coordenadaAtual != null &&
@@ -109,14 +120,31 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
     super.initState();
 
     _pin = widget.coordenadaAtual ?? _posicaoPadrao;
+    _pinEscolhido = widget.coordenadaAtual != null;
 
     if (!widget.modoCadastro) {
       _carregarListas();
     }
   }
 
+  void _vigiarMapa() {
+    _timerMapa?.cancel();
+
+    _timerMapa = Timer(const Duration(seconds: 8), () {
+      if (mounted && _mapController == null) {
+        debugPrint(
+          'Hook: o Google Maps não criou o mapa. Confira no Google Cloud '
+          'se a chave libera o "Maps SDK for Android".',
+        );
+
+        setState(() => _mapaFalhou = true);
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _timerMapa?.cancel();
     _debounce?.cancel();
     _buscaController.dispose();
     _mapController?.dispose();
@@ -148,7 +176,7 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
 
     final consulta = texto.trim();
 
-    if (consulta.length < 4) {
+    if (consulta.length < 3) {
       setState(() {
         _sugestoes = [];
         _buscando = false;
@@ -163,9 +191,9 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
       _erroBusca = false;
     });
 
-    // Espera a pessoa parar de digitar (o serviço aceita ~1 consulta/s).
+    // Espera a pessoa parar de digitar antes de consultar.
     _debounce = Timer(
-      const Duration(milliseconds: 900),
+      const Duration(milliseconds: 450),
       () => _buscar(consulta),
     );
   }
@@ -173,13 +201,19 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
   Future<void> _buscar(String consulta) async {
     try {
       // Dá preferência ao que está perto de onde a pessoa está / do pin.
-      final centro = widget.coordenadaAtual ?? _pin;
+      // Sem referência de verdade (cadastro de endereço novo, por
+      // exemplo), procura no Brasil inteiro: é melhor do que procurar
+      // na cidade errada e dizer que o endereço não existe.
+      final centro =
+          widget.coordenadaAtual ?? (_pinEscolhido ? _pin : null);
 
-      final cidade = await _cidadeDe(centro);
+      final cidade = centro == null ? null : await _cidadeDe(centro);
 
       final achados = await BuscaEndereco.buscar(
         consulta,
-        perto: (lat: centro.latitude, lng: centro.longitude),
+        perto: centro == null
+            ? null
+            : (lat: centro.latitude, lng: centro.longitude),
         cidade: cidade,
       );
 
@@ -266,6 +300,7 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
     setState(() {
       _modoMapa = true;
       _pin = pos;
+      _pinEscolhido = true;
       _enderecoPin = endereco;
       _resolvendoPin = endereco.isEmpty;
     });
@@ -306,7 +341,10 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
   }
 
   void _onMapTap(LatLng pos) {
-    setState(() => _pin = pos);
+    setState(() {
+      _pin = pos;
+      _pinEscolhido = true;
+    });
 
     _resolverEndereco(pos);
   }
@@ -730,6 +768,8 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
   // ---------------- MAPA ----------------
 
   Widget _buildMapa() {
+    if (_mapController == null && _timerMapa == null) _vigiarMapa();
+
     final pronto = !_resolvendoPin &&
         _enderecoPin.isNotEmpty &&
         _enderecoPin != 'Endereço não encontrado';
@@ -747,10 +787,50 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
             ),
           },
           onTap: _onMapTap,
-          onMapCreated: (c) => _mapController = c,
+          onMapCreated: (c) {
+            _mapController = c;
+            _timerMapa?.cancel();
+
+            if (_mapaFalhou) setState(() => _mapaFalhou = false);
+          },
           zoomControlsEnabled: false,
           myLocationButtonEnabled: false,
         ),
+        if (_mapaFalhou)
+          Positioned.fill(
+            child: Container(
+              color: Colors.white,
+              padding: const EdgeInsets.fromLTRB(32, 32, 32, 220),
+              child: const Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.map_outlined,
+                      size: 48, color: Color(0xFF8A8A8A)),
+                  SizedBox(height: 12),
+                  Text(
+                    'O mapa não carregou',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF1A1A1A),
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'Confira a internet e se a chave do Google libera o '
+                    '"Maps SDK for Android". Você ainda pode confirmar o '
+                    'endereço pela busca.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: Color(0xFF8A8A8A),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         Positioned(
           left: 0,
           right: 0,

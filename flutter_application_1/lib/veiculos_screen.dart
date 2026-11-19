@@ -127,6 +127,26 @@ class _VeiculosScreenState
     }
   }
 
+  Future<void> _removerPadrao() async {
+    try {
+      final resposta =
+          await ApiService.instance.removerVeiculoPadrao();
+
+      if (!mounted) return;
+
+      _mostrarMensagem(
+        resposta['mensagem']?.toString() ??
+            'Agora você não tem veículo padrão.',
+      );
+
+      await _carregarVeiculos();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+
+      _mostrarMensagem(e.mensagem);
+    }
+  }
+
   Future<void> _editarVeiculo(
     Map<String, dynamic> veiculo,
   ) async {
@@ -1016,6 +1036,11 @@ class _VeiculosScreenState
                                       }
 
                                       if (valor ==
+                                          'remover_padrao') {
+                                        _removerPadrao();
+                                      }
+
+                                      if (valor ==
                                           'excluir') {
                                         _confirmarExclusao(
                                           v,
@@ -1062,6 +1087,28 @@ class _VeiculosScreenState
                                               ),
                                               Text(
                                                 'Definir como padrão',
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+
+                                      if (padrao)
+                                        const PopupMenuItem(
+                                          value:
+                                              'remover_padrao',
+                                          child:
+                                              Row(
+                                            children: [
+                                              Icon(
+                                                Icons
+                                                    .star_border_purple500_rounded,
+                                              ),
+                                              SizedBox(
+                                                width:
+                                                    8,
+                                              ),
+                                              Text(
+                                                'Tirar de padrão',
                                               ),
                                             ],
                                           ),

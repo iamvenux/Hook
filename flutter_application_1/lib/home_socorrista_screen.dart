@@ -106,6 +106,12 @@ class _HomeSocorristaScreenState
 
   int _tabIndex = 0;
 
+  // Histórico de atendimentos (aba do meio)
+  List<Map<String, dynamic>> _historico = [];
+  Map<String, dynamic> _resumoHistorico = {};
+  bool _carregandoHistorico = false;
+  bool _erroHistorico = false;
+
   final List<ChamadoDisponivel> _chamados = [];
 
   Timer? _pollingTimer;
@@ -444,6 +450,15 @@ class _HomeSocorristaScreenState
               distanciaMetros / 1000;
         }
 
+        // Protótipo: o GPS do emulador fica nos EUA, o que mostrava
+        // "9.600 km" no chamado. Sem posição confiável, usamos a mesma
+        // distância do trajeto simulado (3 km).
+        if (!distanciaKm.isFinite ||
+            distanciaKm <= 0 ||
+            distanciaKm > 50) {
+          distanciaKm = 3;
+        }
+
         final marca =
             veiculo['marca']
                     ?.toString() ??
@@ -627,14 +642,27 @@ class _HomeSocorristaScreenState
       final position =
           await _obterLocalizacao();
 
+      // Só manda a posição real se ela fizer sentido para este chamado.
+      // No emulador o GPS fica nos EUA, e isso jogava o guincho a
+      // milhares de quilômetros na tela do cliente. Quando não serve,
+      // quem manda a posição é a simulação da tela de rota.
       if (position != null) {
-        await ApiService.instance
-            .atualizarLocalizacao(
-          latitude:
-              position.latitude,
-          longitude:
-              position.longitude,
+        final metros = Geolocator.distanceBetween(
+          position.latitude,
+          position.longitude,
+          chamado.latitude,
+          chamado.longitude,
         );
+
+        if (metros <= 3000) {
+          await ApiService.instance
+              .atualizarLocalizacao(
+            latitude:
+                position.latitude,
+            longitude:
+                position.longitude,
+          );
+        }
       }
 
       if (!mounted) return;
@@ -767,7 +795,9 @@ class _HomeSocorristaScreenState
       body: SafeArea(
         child: Column(
           children: [
-            _buildHeader(),
+            // Na aba Perfil não mostramos este cabeçalho: a tela de
+            // perfil já tem o seu próprio, igual ao do cliente.
+            if (_tabIndex != 2) _buildHeader(),
 
             if (_tabIndex != 2)
               _buildToggleOnline(),
@@ -849,41 +879,6 @@ class _HomeSocorristaScreenState
             ),
           ),
 
-          Stack(
-            children: [
-              IconButton(
-                onPressed: () {},
-                icon:
-                    const Icon(
-                  Icons
-                      .notifications_outlined,
-                  color:
-                      pretoPrincipal,
-                  size: 24,
-                ),
-              ),
-
-              if (_chamados
-                  .isNotEmpty)
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration:
-                        const BoxDecoration(
-                      color:
-                          Color(
-                        0xFFEF4444,
-                      ),
-                      shape:
-                          BoxShape.circle,
-                    ),
-                  ),
-                ),
-            ],
-          ),
         ],
       ),
     );
@@ -1137,15 +1132,374 @@ class _HomeSocorristaScreenState
   // HISTÓRICO
   // ============================================================
 
+  Future<void> _carregarHistorico() async {
+    if (_carregandoHistorico) return;
+
+    setState(() {
+      _carregandoHistorico = true;
+      _erroHistorico = false;
+    });
+
+    try {
+      final dados =
+          await ApiService.instance.listarHistoricoMotorista();
+
+      if (!mounted) return;
+
+      setState(() {
+        _historico = (dados['historico'] as List)
+            .cast<Map<String, dynamic>>();
+        _resumoHistorico = dados['resumo'] as Map<String, dynamic>;
+        _carregandoHistorico = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        _carregandoHistorico = false;
+        _erroHistorico = true;
+      });
+    }
+  }
+
   Widget _buildHistorico() {
-    return _buildEstadoVazio(
-      icon:
-          Icons.history_rounded,
-      titulo:
-          'Histórico de atendimentos',
-      subtitulo:
-          'Seus chamados concluídos\naparecerão aqui.',
+    if (_carregandoHistorico && _historico.isEmpty) {
+      return const Center(
+        child: CircularProgressIndicator(color: azulPrincipal),
+      );
+    }
+
+    if (_erroHistorico && _historico.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.wifi_off_rounded,
+              size: 48,
+              color: cinzaTexto,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Não foi possível carregar',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: pretoPrincipal,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Confira sua conexão e tente de novo.',
+              style: TextStyle(fontSize: 13, color: cinzaTexto),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton(
+              onPressed: _carregarHistorico,
+              child: const Text('Tentar novamente'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_historico.isEmpty) {
+      return _buildEstadoVazio(
+        icon: Icons.history_rounded,
+        titulo: 'Histórico de atendimentos',
+        subtitulo: 'Seus chamados concluídos\naparecerão aqui.',
+      );
+    }
+
+    final concluidos = _paraInt(_resumoHistorico['concluidos']);
+    final total = _paraDouble(_resumoHistorico['total_recebido']);
+
+    return RefreshIndicator(
+      color: azulPrincipal,
+      onRefresh: _carregarHistorico,
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        itemCount: _historico.length + 1,
+        itemBuilder: (context, i) {
+          if (i == 0) {
+            return _resumoCard(concluidos, total);
+          }
+
+          return _cardHistorico(_historico[i - 1]);
+        },
+      ),
     );
+  }
+
+  Widget _resumoCard(int concluidos, double total) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [azulPrincipal, Color(0xFF1565D8)],
+        ),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'TOTAL RECEBIDO',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFD6E8FD),
+                    letterSpacing: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _moeda(total),
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  concluidos == 1
+                      ? '1 atendimento concluído'
+                      : '$concluidos atendimentos concluídos',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: Color(0xFFD6E8FD),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.18),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(
+              Icons.payments_outlined,
+              color: Colors.white,
+              size: 24,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cardHistorico(Map<String, dynamic> item) {
+    final status = (item['status'] ?? '').toString();
+    final cliente = item['cliente'] is Map
+        ? Map<String, dynamic>.from(item['cliente'] as Map)
+        : const <String, dynamic>{};
+    final veiculo = item['veiculo'] is Map
+        ? Map<String, dynamic>.from(item['veiculo'] as Map)
+        : const <String, dynamic>{};
+
+    final nomeCliente =
+        (cliente['nome'] ?? 'Cliente').toString();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFEEEEEE)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              AvatarUsuario(
+                nome: nomeCliente,
+                fotoUrl: cliente['foto_url']?.toString(),
+                tamanho: 42,
+                raio: 12,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      nomeCliente,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: pretoPrincipal,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _dataHora(item['created_at']?.toString()),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: cinzaTexto,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _chipStatus(status),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _linhaInfo(
+            Icons.local_shipping_outlined,
+            (item['tipo_reboque'] ?? '-').toString(),
+          ),
+          if (veiculo.isNotEmpty)
+            _linhaInfo(
+              Icons.directions_car_outlined,
+              '${veiculo['marca']} ${veiculo['modelo']}'
+              '${veiculo['placa'] != null ? ' · ${veiculo['placa']}' : ''}',
+            ),
+          _linhaInfo(
+            Icons.location_on_outlined,
+            (item['endereco'] ?? '-').toString(),
+          ),
+          _linhaInfo(
+            Icons.payments_outlined,
+            '${item['forma_pagamento'] ?? '-'}'
+            '${item['precisa_troco'] == true && item['troco_para'] != null ? ' · troco para ${_moeda(_paraDouble(item['troco_para']))}' : ''}',
+          ),
+          const Divider(height: 20, color: Color(0xFFEEEEEE)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Atendimento #${item['id']}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: cinzaTexto,
+                ),
+              ),
+              Text(
+                _moeda(_paraDouble(item['valor_estimado'])),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: pretoPrincipal,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _linhaInfo(IconData icone, String texto) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2, right: 8),
+            child: Icon(icone, size: 15, color: cinzaTexto),
+          ),
+          Expanded(
+            child: Text(
+              texto,
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.3,
+                color: Color(0xFF4A4A4A),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chipStatus(String status) {
+    late Color cor;
+    late String rotulo;
+
+    switch (status) {
+      case 'concluido':
+        cor = const Color(0xFF16A34A);
+        rotulo = 'Concluído';
+        break;
+      case 'cancelado':
+        cor = const Color(0xFFEF4444);
+        rotulo = 'Cancelado';
+        break;
+      case 'no_local':
+        cor = azulPrincipal;
+        rotulo = 'No local';
+        break;
+      case 'em_atendimento':
+        cor = azulPrincipal;
+        rotulo = 'Em atendimento';
+        break;
+      default:
+        cor = const Color(0xFFF59E0B);
+        rotulo = 'A caminho';
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: cor.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        rotulo,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: cor,
+        ),
+      ),
+    );
+  }
+
+  String _moeda(double valor) {
+    final partes = valor.toStringAsFixed(2).split('.');
+    final inteiro = partes[0];
+
+    final buffer = StringBuffer();
+
+    for (var i = 0; i < inteiro.length; i++) {
+      if (i > 0 && (inteiro.length - i) % 3 == 0) buffer.write('.');
+
+      buffer.write(inteiro[i]);
+    }
+
+    return 'R\$ $buffer,${partes[1]}';
+  }
+
+  /// "2026-11-16 17:18:14" -> "16/11/2026 às 17:18"
+  String _dataHora(String? bruto) {
+    if (bruto == null || bruto.isEmpty) return '-';
+
+    final data = DateTime.tryParse(bruto);
+
+    if (data == null) return bruto;
+
+    String dois(int v) => v.toString().padLeft(2, '0');
+
+    return '${dois(data.day)}/${dois(data.month)}/${data.year} '
+        'às ${dois(data.hour)}:${dois(data.minute)}';
   }
 
   // ============================================================
@@ -1250,6 +1604,8 @@ class _HomeSocorristaScreenState
           setState(() {
             _tabIndex = i;
           });
+
+          if (i == 1) _carregarHistorico();
         },
         backgroundColor:
             Colors.white,

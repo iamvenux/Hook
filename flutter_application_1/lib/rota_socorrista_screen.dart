@@ -1,12 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show Factory;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'estimativa_chegada.dart';
+import 'osrm_rota.dart';
 import 'api_service.dart';
 import 'avaliacao_screen.dart';
 import 'chat_solicitacao_screen.dart';
@@ -94,9 +94,23 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
 
   // ── Rota e simulação do trajeto ───────────
   // Protótipo: o motorista não se desloca de verdade. O carro percorre a
-  // rota desenhada em 25 passos, um a cada 2 segundos (~50 s no total), e
-  // cada passo envia a posição ao servidor, então o cliente acompanha.
-  static const int _passosSim = 25;
+  // rota desenhada de 2 em 2 segundos, andando ~22 m por vez (40 km/h),
+  // e cada passo envia a posição ao servidor, então o cliente acompanha.
+  //
+  /// Quanto o carro anda por atualização: ~60 m a cada 2 segundos
+  /// (uns 108 km/h no papel, mas é protótipo: 3 km em ~1 min e meio).
+  static const double _metrosPorPasso = 60;
+
+  /// Tamanho máximo do trajeto simulado. Se a rota pelas ruas for maior,
+  /// o carro começa mais à frente nela, em vez de a rota ser descartada.
+  static const double _trajetoMaxKm = 3.5;
+
+  /// Quantos passos o trajeto inteiro tem (depende do tamanho dele).
+  int get _passosSim {
+    if (_comprimentoKm <= 0) return 1;
+
+    return math.max((_comprimentoKm * 1000 / _metrosPorPasso).ceil(), 1);
+  }
 
   bool _avaliado = false;
 
@@ -131,9 +145,13 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
 
   // O app é um protótipo: o motorista pode estar longe do cliente (o GPS
   // do emulador fica nos EUA) ou no mesmo lugar que ele. Fora da faixa
-  // abaixo, a simulação começa num ponto a ~1,8 km do cliente.
-  static const double _limiteKm = 25;
+  // abaixo, a simulação começa num ponto a 3 km do cliente — o trajeto
+  // nunca passa disso.
+  static const double _limiteKm = 3;
   static const double _minimoKm = 0.8;
+
+  /// Distância de onde a simulação parte quando a posição real não serve.
+  static const double _partidaKm = 3;
 
   static double _kmEntre(LatLng a, LatLng b) {
     const r = 6371.0;
@@ -167,23 +185,37 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
 
     final dist = _kmEntre(widget.coordenadaSocorrista, cliente);
 
-    _origem = (dist > _limiteKm || dist < _minimoKm)
-        ? _pontoProximo(cliente)
-        : widget.coordenadaSocorrista;
+    // Usa a posição real só quando ela faz sentido para o atendimento.
+    // Longe demais (GPS do emulador), colada no cliente ou inválida:
+    // parte de um ponto a 3 km.
+    final posicaoServe =
+        dist.isFinite && dist >= _minimoKm && dist <= _limiteKm;
+
+    _origem =
+        posicaoServe ? widget.coordenadaSocorrista : _pontoProximo(cliente);
 
     _posSocorrista = _origem;
 
-    // Já começa com a rota em linha reta, para o carro andar mesmo sem
-    // internet. A rota pelas ruas entra no lugar dela quando chegar.
+    // Linha reta só como reserva (sem internet). O carro NÃO começa a
+    // andar nela: espera a rota pelas ruas, para seguir sempre a mesma
+    // linha azul, sem teletransporte quando a rota de ruas chega.
     _definirRota(_linhaReta(_origem, cliente), desenhar: false);
 
     _carregarIcones();
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _iniciarSimulacao();
-    });
+    _prepararEIniciar();
+  }
 
-    _buscarRota();
+  bool _calculandoRota = true;
+
+  Future<void> _prepararEIniciar() async {
+    await _buscarRota();
+
+    if (!mounted) return;
+
+    setState(() => _calculandoRota = false);
+
+    _iniciarSimulacao();
   }
 
   @override
@@ -194,11 +226,20 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     super.dispose();
   }
 
-  /// Ponto de partida artificial, a ~1,8 km do cliente.
-  static LatLng _pontoProximo(LatLng cliente) => LatLng(
-        cliente.latitude + 0.012,
-        cliente.longitude - 0.010,
-      );
+  /// Ponto de partida artificial, a [km] do cliente (a noroeste dele).
+  static LatLng _pontoProximo(LatLng cliente, [double km = _partidaKm]) {
+    final lado = km / math.sqrt(2);
+
+    final grausLat = lado / 110.574;
+
+    final grausLng =
+        lado / (111.320 * math.cos(cliente.latitude * math.pi / 180));
+
+    return LatLng(
+      cliente.latitude + grausLat,
+      cliente.longitude - grausLng,
+    );
+  }
 
   static List<LatLng> _linhaReta(LatLng a, LatLng b) {
     const n = 40;
@@ -267,78 +308,94 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
   }
 
   // ─── Rota pelas ruas (OSRM) ───────────────
+  // O servidor público às vezes falha; tentamos algumas vezes, porque
+  // com a rota o carro segue as ruas em vez de cortar em linha reta.
   Future<void> _buscarRota() async {
+    for (var tentativa = 1; tentativa <= 3; tentativa++) {
+      if (!mounted || _statusIndex > 0) return;
+
+      if (tentativa > 1) {
+        await Future.delayed(const Duration(seconds: 3));
+      }
+
+      if (await _tentarRotaDeRuas()) return;
+    }
+
+    debugPrint(
+      'Hook: sem rota de ruas agora; o carro segue em linha reta.',
+    );
+  }
+
+  /// true = conseguiu a rota de ruas e já trocou a simulação por ela.
+  Future<bool> _tentarRotaDeRuas() async {
     final cliente = _cliente;
 
-    if (cliente == null) return;
-
-    final url = Uri.parse(
-      'https://router.project-osrm.org/route/v1/driving/'
-      '${_origem.longitude},${_origem.latitude};'
-      '${cliente.longitude},${cliente.latitude}'
-      '?overview=full&geometries=polyline',
-    );
+    if (cliente == null) return false;
 
     try {
-      final response = await http.get(url).timeout(
-            const Duration(seconds: 12),
-          );
+      final rota = await buscarRotaPorRuas(_origem, cliente);
 
-      if (!mounted || response.statusCode != 200) return;
+      if (!mounted || rota == null) return false;
 
-      final data = json.decode(response.body) as Map<String, dynamic>;
+      final pontos = rota.pontos;
 
-      if (data['code'] != 'Ok') return;
+      var comprimentoRota = 0.0;
 
-      final routes = data['routes'] as List;
+      for (var i = 1; i < pontos.length; i++) {
+        comprimentoRota += _kmEntre(pontos[i - 1], pontos[i]);
+      }
 
-      if (routes.isEmpty) return;
+      // Rota sem pé nem cabeça (não termina no cliente ou é absurda):
+      // fica a linha reta, que respeita o limite de 3 km.
+      if (!comprimentoRota.isFinite ||
+          comprimentoRota > 60 ||
+          _kmEntre(pontos.last, cliente) > 1.5) {
+        debugPrint(
+          'Hook: rota de ruas descartada '
+          '(${comprimentoRota.toStringAsFixed(1)} km).',
+        );
 
-      final pontos = _decodePolyline(routes[0]['geometry'] as String);
+        return false;
+      }
 
-      if (pontos.length < 2) return;
+      // Longa demais: em vez de jogar a rota fora (e fazer o carro
+      // cortar caminho em linha reta), o carro começa mais à frente
+      // dela. Assim ele segue exatamente a linha azul do mapa.
+      final usados = _cortarInicio(pontos, _trajetoMaxKm);
 
-      final duracaoS = (routes[0]['duration'] as num?)?.toInt() ?? 0;
-
-      if (duracaoS > 0) _minutosTotais = (duracaoS / 60).ceil();
+      if (rota.duracaoSegundos > 0) {
+        _minutosTotais = (rota.duracaoSegundos / 60).ceil();
+      }
 
       // Troca a linha reta pela rota de ruas sem perder o progresso.
-      _definirRota(pontos);
+      _origem = usados.first;
+
+      _definirRota(usados);
 
       _enquadrarMapa();
+
+      return true;
     } catch (_) {
-      // Sem rota de ruas: a linha reta já está valendo.
+      // Sem rota de ruas por enquanto: a linha reta já está valendo.
+      return false;
     }
   }
 
-  List<LatLng> _decodePolyline(String encoded) {
-    final result = <LatLng>[];
-    int index = 0, lat = 0, lng = 0;
+  /// Corta o começo da rota para ela ter no máximo [maxKm], mantendo o
+  /// fim (o cliente) e o caminho pelas ruas.
+  static List<LatLng> _cortarInicio(List<LatLng> pontos, double maxKm) {
+    var acumulado = 0.0;
+    var i = pontos.length - 1;
 
-    while (index < encoded.length) {
-      int shift = 0, result0 = 0, b;
+    while (i > 0) {
+      acumulado += _kmEntre(pontos[i - 1], pontos[i]);
 
-      do {
-        b = encoded.codeUnitAt(index++) - 63;
-        result0 |= (b & 0x1f) << shift;
-        shift += 5;
-      } while (b >= 0x20);
+      if (acumulado >= maxKm) break;
 
-      lat += (result0 & 1) != 0 ? ~(result0 >> 1) : (result0 >> 1);
-      shift = 0; result0 = 0;
-
-      do {
-        b = encoded.codeUnitAt(index++) - 63;
-        result0 |= (b & 0x1f) << shift;
-        shift += 5;
-      } while (b >= 0x20);
-
-      lng += (result0 & 1) != 0 ? ~(result0 >> 1) : (result0 >> 1);
-
-      result.add(LatLng(lat / 1e5, lng / 1e5));
+      i--;
     }
 
-    return result;
+    return pontos.sublist(i);
   }
 
   // ─── Monta a rota usada pela simulação ────
@@ -376,12 +433,12 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
 
     final total = acum.last;
 
-    // Trajeto curto demais (origem praticamente sobre o cliente):
-    // afasta o ponto de partida para haver percurso.
-    if (!total.isFinite || total <= 0.05) {
+    // Trajeto curto demais (origem praticamente sobre o cliente) ou
+    // absurdo (GPS em outro país): refaz a partir de um ponto a 3 km.
+    if (!total.isFinite || total <= 0.05 || total > _limiteKm * 2.5) {
       if (jaAjustou) return;
 
-      _origem = _pontoProximo(cliente);
+      _origem = _pontoProximo(cliente, 1.8);
 
       _definirRota(
         _linhaReta(_origem, cliente),
@@ -568,7 +625,12 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     });
   }
 
-  int get _segundosRestantes => (_passosSim - _passo).clamp(0, _passosSim) * 2;
+  /// Quanto falta do trajeto, em km (anda junto com o carro).
+  double get _kmRestantes {
+    final fracao = (_passo / _passosSim).clamp(0.0, 1.0);
+
+    return _comprimentoKm * (1 - fracao);
+  }
 
   Future<void> _enviarPosicao(LatLng pos) async {
     try {
@@ -587,21 +649,14 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
 
     if (_statusIndex > 0 || _chegouAoCliente) return 'Chegou';
 
-    final fracao = (_passo / _passosSim).clamp(0.0, 1.0);
-
-    final min = (_minutosTotais * (1 - fracao)).ceil();
-
-    return '${math.max(min, 1)} min';
+    // Mesma regra do cliente: minutos = km que faltam ÷ 40 km/h.
+    return tempoChegadaTexto(_kmRestantes);
   }
 
   String get _distanciaRestante {
     if (_statusIndex > 0 || _chegouAoCliente) return '0,0 km';
 
-    final fracao = (_passo / _passosSim).clamp(0.0, 1.0);
-
-    final km = _comprimentoKm * (1 - fracao);
-
-    return '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+    return distanciaChegadaTexto(_kmRestantes);
   }
 
   void _centralizar() {
@@ -1112,9 +1167,10 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
                               : _chegouAoCliente
                                   ? 'Você chegou: já pode marcar '
                                       '"Cheguei ao local".'
-                                  : 'Seguindo pela rota · passo $_passo de '
-                                      '$_passosSim · faltam '
-                                      '${_segundosRestantes}s',
+                                  : _calculandoRota
+                                      ? 'Calculando a rota pelas ruas…'
+                                      : 'Seguindo pela rota · faltam '
+                                          '$_tempoRestante',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 12,

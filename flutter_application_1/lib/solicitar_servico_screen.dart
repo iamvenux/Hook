@@ -1,14 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show Factory;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'overlay_endereco.dart';
+import 'estimativa_chegada.dart';
+import 'osrm_rota.dart';
 import 'api_service.dart';
 import 'avaliacao_screen.dart';
 import 'chat_solicitacao_screen.dart';
@@ -1372,6 +1372,13 @@ class _ProcurandoProfissionalScreenState
     _ultimaPosicaoMotorista =
         novaPosicao;
 
+    // O motorista anda pela ROTA DELE; esta tela desenha a linha com a
+    // SUA PRÓPRIA rota (pedida separadamente). As duas raramente batem
+    // rua a rua, então o carro aparecia ao lado da linha. Por isso,
+    // sempre que a posição reportada está perto da nossa rota, o carro
+    // é desenhado exatamente SOBRE a linha azul, não na posição crua.
+    final posicaoNaLinha = _encaixarNaRota(novaPosicao);
+
     setState(() {
       _markers = {
         _markers.firstWhere(
@@ -1382,7 +1389,7 @@ class _ProcurandoProfissionalScreenState
         Marker(
           markerId:
               const MarkerId('motorista'),
-          position: novaPosicao,
+          position: posicaoNaLinha,
           icon: _iconeCarro ??
               BitmapDescriptor
                   .defaultMarkerWithHue(
@@ -1430,6 +1437,54 @@ class _ProcurandoProfissionalScreenState
       novaPosicao,
       widget.coordenada,
     );
+  }
+
+  /// Ponto exatamente SOBRE a rota desenhada (_rotaMotorista), mais
+  /// próximo de [p]. Usado só para o desenho, nunca troca a posição
+  /// real guardada em _ultimaPosicaoMotorista (essa segue sendo a
+  /// reportada, usada em _kmFaltando e no cálculo de chegada).
+  LatLng _encaixarNaRota(LatLng p) {
+    if (_rotaMotorista.length < 2) return p;
+
+    if (_distanciaAoTrajeto(p) > 250) return p;
+
+    var melhor = p;
+    var menor = double.infinity;
+
+    for (var i = 1; i < _rotaMotorista.length; i++) {
+      final a = _rotaMotorista[i - 1];
+      final b = _rotaMotorista[i];
+
+      final dx = b.latitude - a.latitude;
+      final dy = b.longitude - a.longitude;
+      final comprimento2 = dx * dx + dy * dy;
+
+      double t;
+
+      if (comprimento2 <= 0) {
+        t = 0;
+      } else {
+        t = ((p.latitude - a.latitude) * dx +
+                (p.longitude - a.longitude) * dy) /
+            comprimento2;
+
+        t = t.clamp(0.0, 1.0);
+      }
+
+      final cand = LatLng(
+        a.latitude + dx * t,
+        a.longitude + dy * t,
+      );
+
+      final d = _distanciaAproximada(cand, p);
+
+      if (d < menor) {
+        menor = d;
+        melhor = cand;
+      }
+    }
+
+    return melhor;
   }
 
   /// Menor distância (em metros aproximados) do ponto até a rota.
@@ -1575,113 +1630,15 @@ class _ProcurandoProfissionalScreenState
     LatLng origem,
     LatLng destino,
   ) async {
-    final url = Uri.parse(
-      'https://router.project-osrm.org/route/v1/driving/'
-      '${origem.longitude},${origem.latitude};'
-      '${destino.longitude},${destino.latitude}'
-      '?overview=full&geometries=polyline',
-    );
+    final rota = await buscarRotaPorRuas(origem, destino);
 
-    try {
-      final response =
-          await http.get(url);
+    if (!mounted || rota == null) return;
 
-      if (response.statusCode != 200) {
-        return;
-      }
+    _rotaMotorista = rota.pontos;
 
-      final data =
-          json.decode(response.body)
-              as Map<String, dynamic>;
-
-      if (data['code'] != 'Ok') {
-        return;
-      }
-
-      final routes =
-          data['routes'] as List;
-
-      if (routes.isEmpty) {
-        return;
-      }
-
-      final pontos =
-          _decodePolyline(
-        routes[0]['geometry'] as String,
-      );
-
-      if (!mounted || pontos.length < 2) return;
-
-      _rotaMotorista = pontos;
-
-      _desenharTrechoRestante(origem);
-    } catch (_) {
-      // Se o OSRM falhar,
-      // o acompanhamento continua funcionando.
-    }
+    _desenharTrechoRestante(origem);
   }
 
-  // ─────────────────────────────────────────────
-  // DECODIFICAR POLYLINE
-  // ─────────────────────────────────────────────
-
-  List<LatLng> _decodePolyline(
-    String encoded,
-  ) {
-    final result = <LatLng>[];
-
-    int index = 0;
-    int lat = 0;
-    int lng = 0;
-
-    while (index < encoded.length) {
-      int shift = 0;
-      int result0 = 0;
-      int b;
-
-      do {
-        b =
-            encoded.codeUnitAt(index++) -
-                63;
-
-        result0 |=
-            (b & 0x1f) << shift;
-
-        shift += 5;
-      } while (b >= 0x20);
-
-      lat += (result0 & 1) != 0
-          ? ~(result0 >> 1)
-          : (result0 >> 1);
-
-      shift = 0;
-      result0 = 0;
-
-      do {
-        b =
-            encoded.codeUnitAt(index++) -
-                63;
-
-        result0 |=
-            (b & 0x1f) << shift;
-
-        shift += 5;
-      } while (b >= 0x20);
-
-      lng += (result0 & 1) != 0
-          ? ~(result0 >> 1)
-          : (result0 >> 1);
-
-      result.add(
-        LatLng(
-          lat / 1e5,
-          lng / 1e5,
-        ),
-      );
-    }
-
-    return result;
-  }
 
   String _labelStatusCliente(
     String status,
@@ -1723,6 +1680,130 @@ class _ProcurandoProfissionalScreenState
     return index < 0
         ? 0
         : index;
+  }
+
+  /// Quanto falta para o guincho chegar, em km. Usa o trajeto quando o
+  /// app já tem a rota; senão, a distância direta.
+  double? get _kmFaltando {
+    final motorista = _ultimaPosicaoMotorista;
+
+    if (motorista == null) return null;
+
+    if (_rotaMotorista.length >= 2) {
+      var indice = 0;
+      var menor = double.infinity;
+
+      for (var i = 0; i < _rotaMotorista.length; i++) {
+        final d = _distanciaAproximada(_rotaMotorista[i], motorista);
+
+        if (d < menor) {
+          menor = d;
+          indice = i;
+        }
+      }
+
+      var metros = menor;
+
+      for (var i = indice; i < _rotaMotorista.length - 1; i++) {
+        metros += _distanciaAproximada(
+          _rotaMotorista[i],
+          _rotaMotorista[i + 1],
+        );
+      }
+
+      return metros / 1000;
+    }
+
+    return _distanciaAproximada(motorista, widget.coordenada) / 1000;
+  }
+
+  /// Tempo estimado a 40 km/h, a mesma velocidade do guincho no mapa.
+  String? get _tempoChegada {
+    final km = _kmFaltando;
+
+    if (km == null || !km.isFinite) return null;
+
+    // Mesma regra da tela do motorista (km que faltam ÷ 40 km/h).
+    return tempoChegadaTexto(km);
+  }
+
+  /// Faixa com "chega em" e "distância", para o cliente acompanhar.
+  Widget _buildChegadaCliente() {
+    final km = _kmFaltando;
+    final tempo = _tempoChegada;
+
+    if (km == null || tempo == null) return const SizedBox.shrink();
+
+    // Depois de chegar, não faz sentido mostrar previsão.
+    if (_status == 'no_local' ||
+        _status == 'em_atendimento' ||
+        _status == 'concluido' ||
+        _status == 'cancelado') {
+      return const SizedBox.shrink();
+    }
+
+    Widget caixa(IconData icone, String rotulo, String valor) {
+      return Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 10,
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF5F5F5),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            children: [
+              Icon(icone, size: 18, color: azulPrincipal),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      rotulo,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF8A8A8A),
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      valor,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: pretoPrincipal,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: [
+          caixa(Icons.schedule_rounded, 'CHEGA EM', tempo),
+          const SizedBox(width: 10),
+          caixa(
+            Icons.route_rounded,
+            'DISTÂNCIA',
+            distanciaChegadaTexto(km),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildStatusCliente() {
@@ -2344,6 +2425,8 @@ class _ProcurandoProfissionalScreenState
                     ),
 
                     if (_motorista != null) ...[
+                      _buildChegadaCliente(),
+
                       _buildStatusCliente(),
 
                       SizedBox(

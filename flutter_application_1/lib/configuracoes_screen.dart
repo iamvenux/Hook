@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_service.dart';
+import 'documento_legal_screen.dart';
 import 'enderecos_store.dart';
 import 'main.dart' show LoginScreen;
 
@@ -111,6 +112,15 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
     );
   }
 
+  void _abrirDocumento({required bool privacidade}) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DocumentoLegalScreen(privacidade: privacidade),
+      ),
+    );
+  }
+
   Future<void> _excluirConta() async {
     final excluiu = await showModalBottomSheet<bool>(
       context: context,
@@ -128,12 +138,6 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,
-    );
-  }
-
-  void _emBreve(String recurso) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$recurso ainda não está disponível.')),
     );
   }
 
@@ -211,14 +215,14 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
                 _acao(
                   Icons.description_outlined,
                   'Termos de uso',
-                  null,
-                  () => _emBreve('Termos de uso'),
+                  'Regras para usar o Hook',
+                  () => _abrirDocumento(privacidade: false),
                 ),
                 _acao(
                   Icons.privacy_tip_outlined,
                   'Política de privacidade',
-                  null,
-                  () => _emBreve('Política de privacidade'),
+                  'Quais dados usamos e por quê',
+                  () => _abrirDocumento(privacidade: true),
                 ),
                 _acao(
                   Icons.info_outline_rounded,

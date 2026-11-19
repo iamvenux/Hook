@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'busca_google.dart';
+
 /// Um endereço encontrado pela busca.
 class ResultadoEndereco {
   final String titulo;
@@ -115,6 +117,21 @@ class BuscaEndereco {
     ({double lat, double lng})? perto,
     String? cidade,
   }) async {
+    // Primeiro o Google (Places): ele conhece as ruas e os números das
+    // cidades pequenas, onde o mapa livre falha. Só usamos o mapa livre
+    // se o Google não puder responder (chave/API) ou não achar nada.
+    final cidadeBusca = (cidade ?? '').trim();
+
+    final jaTemCidade = cidadeBusca.isEmpty ||
+        consulta.toLowerCase().contains(cidadeBusca.toLowerCase());
+
+    final doGoogle = await BuscaGoogle.buscar(
+      jaTemCidade ? consulta : '$consulta, $cidadeBusca',
+      perto: perto,
+    );
+
+    if (doGoogle != null && doGoogle.isNotEmpty) return doGoogle;
+
     final base = _normalizar(consulta);
 
     final partes = base

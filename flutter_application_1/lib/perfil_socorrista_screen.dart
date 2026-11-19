@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'ajuda_suporte_screen.dart';
 import 'api_service.dart';
+import 'avaliacoes_screen.dart';
 import 'configuracoes_screen.dart';
 import 'editar_perfil_screen.dart';
 import 'main.dart' show LoginScreen;
@@ -60,12 +61,6 @@ class _PerfilSocorristaScreenState extends State<PerfilSocorristaScreen> {
     );
   }
 
-  void _emBreve(String recurso) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$recurso ainda não está disponível.')),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final api = ApiService.instance;
@@ -92,9 +87,12 @@ class _PerfilSocorristaScreenState extends State<PerfilSocorristaScreen> {
             onTap: _abrirEdicaoPerfil,
           ),
           PerfilOpcao(
-            icone: Icons.description_outlined,
-            titulo: 'Documentos (em breve)',
-            onTap: () => _emBreve('Documentos'),
+            icone: Icons.star_outline_rounded,
+            titulo: 'Avaliações',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AvaliacoesScreen()),
+            ),
           ),
           PerfilOpcao(
             icone: Icons.help_outline_rounded,

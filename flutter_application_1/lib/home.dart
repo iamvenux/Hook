@@ -293,6 +293,37 @@ class _HomeScreenState
   // ABRIR TELA PARA ADICIONAR
   // ============================================================
 
+  /// Deixa a pessoa corrigir o texto do ponto de encontro (número,
+  /// bloco, complemento, nome do prédio). O pino continua onde está:
+  /// quem manda no local é o mapa, este texto é o que o motorista lê.
+  Future<void> _editarTextoEndereco() async {
+    final novo = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _EditarEnderecoSheet(inicial: _enderecoAtual),
+    );
+
+    if (novo == null || !mounted) return;
+
+    final texto = novo.trim();
+
+    if (texto.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('O endereço não pode ficar em branco.'),
+        ),
+      );
+
+      return;
+    }
+
+    setState(() => _enderecoAtual = texto);
+  }
+
   Future<void> _abrirAdicionarVeiculo() async {
     final resultado =
         await Navigator.push<bool>(
@@ -514,7 +545,26 @@ class _HomeScreenState
                     color: azulPrincipal,
                   ),
                 )
-              else
+              else ...[
+                // Ajustar só o texto (número, bloco, complemento),
+                // sem mexer no pino do mapa.
+                GestureDetector(
+                  onTap: _editarTextoEndereco,
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: cinzaFundo,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Icon(
+                      Icons.edit_outlined,
+                      size: 16,
+                      color: pretoPrincipal,
+                    ),
+                  ),
+                ),
+
                 GestureDetector(
                 onTap: () async {
                   final resultado =
@@ -595,7 +645,8 @@ class _HomeScreenState
                     ),
                   ),
                 ),
-              ),
+                ),
+              ],
             ],
           ),
         ),
@@ -1402,4 +1453,159 @@ class _HomeScreenState
     );
   }
 
+}
+
+// ==============================================================
+// FOLHA: EDITAR O TEXTO DO PONTO DE ENCONTRO
+// ==============================================================
+
+class _EditarEnderecoSheet extends StatefulWidget {
+  final String inicial;
+
+  const _EditarEnderecoSheet({required this.inicial});
+
+  @override
+  State<_EditarEnderecoSheet> createState() =>
+      _EditarEnderecoSheetState();
+}
+
+class _EditarEnderecoSheetState extends State<_EditarEnderecoSheet> {
+  static const Color _azul = Color(0xFF1A7EF5);
+  static const Color _preto = Color(0xFF1A1A1A);
+  static const Color _cinzaTexto = Color(0xFF8A8A8A);
+  static const Color _cinzaFundo = Color(0xFFF5F5F5);
+
+  late final TextEditingController _controlador;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _controlador = TextEditingController(text: widget.inicial);
+  }
+
+  @override
+  void dispose() {
+    _controlador.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        12,
+        20,
+        20 + MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFDDDDDD),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          const Text(
+            'Editar endereço',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: _preto,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Ajuste o texto que o motorista vai ler: número, bloco, '
+            'complemento ou um ponto de referência. O ponto no mapa '
+            'continua no mesmo lugar.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: _cinzaTexto,
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _controlador,
+            autofocus: true,
+            maxLines: 3,
+            minLines: 2,
+            maxLength: 255,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+              hintText: 'Rua, número, bairro, complemento',
+              hintStyle: const TextStyle(color: _cinzaTexto),
+              filled: true,
+              fillColor: _cinzaFundo,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: _azul, width: 1.5),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 50,
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text(
+                      'Cancelar',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: _cinzaTexto,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(
+                      context,
+                      _controlador.text,
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _azul,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text(
+                      'Salvar',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

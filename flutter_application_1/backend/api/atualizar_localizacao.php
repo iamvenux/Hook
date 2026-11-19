@@ -93,6 +93,15 @@ if ($longitude < -180 || $longitude > 180) {
 }
 
 
+// [LOG TEMPORARIO] registro para depurar a simulação do trajeto.
+// Pode apagar este bloco (e o arquivo _pos_log.txt) quando terminar.
+@file_put_contents(
+    __DIR__ . "/../_pos_log.txt",
+    date("H:i:s") . " mot=" . $motoristaId .
+        " lat=" . $latitude . " lng=" . $longitude . "\n",
+    FILE_APPEND
+);
+
 /*
 |--------------------------------------------------------------------------
 | Atualiza localização

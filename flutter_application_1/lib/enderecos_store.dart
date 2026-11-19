@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_service.dart';
@@ -72,8 +73,14 @@ class EnderecoRecente {
   }
 }
 
-/// Guarda endereços salvos e recentes no aparelho (shared_preferences),
-/// separados por usuário logado.
+/// Endereços SALVOS: guardados no banco de dados do servidor, por conta.
+/// Assim eles aparecem de novo em qualquer sessão (ou aparelho), e não
+/// somem quando o app é reinstalado ou os dados do app são limpos.
+///
+/// Uma cópia fica também no aparelho (shared_preferences), só para a
+/// tela não ficar vazia se abrir sem internet; o servidor é quem manda.
+///
+/// Os RECENTES continuam só no aparelho (não precisam ir ao servidor).
 class EnderecosStore {
   EnderecosStore._();
 
@@ -86,10 +93,35 @@ class EnderecosStore {
   static String get _chaveRecentes => 'enderecos_recentes_$_usuario';
 
   // ------------------------------------------------------------
-  // SALVOS
+  // SALVOS (servidor, com cache local de reserva)
   // ------------------------------------------------------------
 
   static Future<List<EnderecoSalvo>> listarSalvos() async {
+    try {
+      final lista = await ApiService.instance.listarEnderecosSalvos();
+
+      final resultado = lista
+          .map((e) => EnderecoSalvo(
+                id: e['id'].toString(),
+                apelido: (e['apelido'] ?? '').toString(),
+                tipo: (e['tipo'] ?? 'outro').toString(),
+                endereco: (e['endereco'] ?? '').toString(),
+                lat: (e['lat'] as num).toDouble(),
+                lng: (e['lng'] as num).toDouble(),
+              ))
+          .toList();
+
+      await _gravarCache(resultado);
+
+      return resultado;
+    } catch (e) {
+      debugPrint('Hook: sem servidor para endereços salvos, usando cache: $e');
+
+      return _lerCache();
+    }
+  }
+
+  static Future<List<EnderecoSalvo>> _lerCache() async {
     final prefs = await SharedPreferences.getInstance();
     final bruto = prefs.getString(_chaveSalvos);
 
@@ -108,7 +140,7 @@ class EnderecosStore {
     }
   }
 
-  static Future<void> _gravarSalvos(List<EnderecoSalvo> lista) async {
+  static Future<void> _gravarCache(List<EnderecoSalvo> lista) async {
     final prefs = await SharedPreferences.getInstance();
 
     await prefs.setString(
@@ -117,30 +149,72 @@ class EnderecosStore {
     );
   }
 
-  /// Adiciona ou atualiza (pelo id). "Casa" e "Trabalho" são únicos:
-  /// salvar um novo substitui o anterior do mesmo tipo.
+  /// Adiciona ou atualiza (pelo id) no servidor. "Casa" e "Trabalho" são
+  /// únicos: salvar um novo substitui o anterior do mesmo tipo.
   static Future<void> salvar(EnderecoSalvo novo) async {
-    final lista = await listarSalvos();
+    try {
+      final idFinal = await ApiService.instance.salvarEnderecoSalvo(
+        id: novo.id,
+        apelido: novo.apelido,
+        tipo: novo.tipo,
+        endereco: novo.endereco,
+        lat: novo.lat,
+        lng: novo.lng,
+      );
 
-    lista.removeWhere((e) =>
-        e.id == novo.id ||
-        (novo.tipo != 'outro' && e.tipo == novo.tipo));
+      final salvo = EnderecoSalvo(
+        id: idFinal,
+        apelido: novo.apelido,
+        tipo: novo.tipo,
+        endereco: novo.endereco,
+        lat: novo.lat,
+        lng: novo.lng,
+      );
 
-    lista.add(novo);
+      final cache = await _lerCache();
 
-    await _gravarSalvos(lista);
+      cache.removeWhere((e) =>
+          e.id == salvo.id ||
+          e.id == novo.id ||
+          (salvo.tipo != 'outro' && e.tipo == salvo.tipo));
+
+      cache.add(salvo);
+
+      await _gravarCache(cache);
+    } catch (e) {
+      debugPrint('Hook: não foi possível salvar o endereço no servidor: $e');
+
+      // Sem servidor agora: guarda só no aparelho, para não perder o
+      // que a pessoa digitou. Na próxima vez com internet, o servidor
+      // volta a ser a fonte de verdade.
+      final cache = await _lerCache();
+
+      cache.removeWhere((e) =>
+          e.id == novo.id ||
+          (novo.tipo != 'outro' && e.tipo == novo.tipo));
+
+      cache.add(novo);
+
+      await _gravarCache(cache);
+    }
   }
 
   static Future<void> remover(String id) async {
-    final lista = await listarSalvos();
+    try {
+      await ApiService.instance.removerEnderecoSalvo(id);
+    } catch (e) {
+      debugPrint('Hook: não foi possível remover o endereço no servidor: $e');
+    }
 
-    lista.removeWhere((e) => e.id == id);
+    final cache = await _lerCache();
 
-    await _gravarSalvos(lista);
+    cache.removeWhere((e) => e.id == id);
+
+    await _gravarCache(cache);
   }
 
   // ------------------------------------------------------------
-  // RECENTES
+  // RECENTES (só no aparelho)
   // ------------------------------------------------------------
 
   static Future<List<EnderecoRecente>> listarRecentes() async {

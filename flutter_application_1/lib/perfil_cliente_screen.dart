@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'ajuda_suporte_screen.dart';
 import 'api_service.dart';
+import 'avaliacoes_screen.dart';
 import 'configuracoes_screen.dart';
 import 'editar_perfil_screen.dart';
 import 'enderecos_salvos_screen.dart';
@@ -103,6 +104,14 @@ class _PerfilClienteScreenState
             icone: Icons.bookmark_border_rounded,
             titulo: 'Endereços salvos',
             onTap: _abrirEnderecosSalvos,
+          ),
+          PerfilOpcao(
+            icone: Icons.star_outline_rounded,
+            titulo: 'Avaliações',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AvaliacoesScreen()),
+            ),
           ),
           PerfilOpcao(
             icone: Icons.help_outline_rounded,
