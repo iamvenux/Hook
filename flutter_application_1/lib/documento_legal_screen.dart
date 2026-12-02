@@ -6,7 +6,6 @@ const Color _preto = Color(0xFF1A1A1A);
 const Color _cinzaTexto = Color(0xFF8A8A8A);
 const Color _corpo = Color(0xFF4A4A4A);
 
-/// Contato de exemplo (trocar pelos reais se o app for publicado).
 const String _emailContato = 'suporte@hook.app.br';
 
 const String _atualizadoEm = 'novembro de 2026';
@@ -18,10 +17,8 @@ class _Secao {
   const _Secao(this.titulo, this.paragrafos);
 }
 
-/// Termos de uso e Política de privacidade.
-/// A mesma tela serve para o cliente e para o motorista.
 class DocumentoLegalScreen extends StatelessWidget {
-  /// false = Termos de uso | true = Política de privacidade
+
   final bool privacidade;
 
   const DocumentoLegalScreen({super.key, this.privacidade = false});
@@ -68,8 +65,6 @@ class DocumentoLegalScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
-            // Deixa claro que é material de demonstração, não um
-            // documento jurídico válido.
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
@@ -140,10 +135,6 @@ class DocumentoLegalScreen extends StatelessWidget {
     );
   }
 }
-
-// ==============================================================
-// TERMOS DE USO
-// ==============================================================
 
 const List<_Secao> _termos = [
   _Secao('Sobre o Hook', [
@@ -232,10 +223,6 @@ const List<_Secao> _termos = [
         'Defesa do Consumidor.',
   ]),
 ];
-
-// ==============================================================
-// POLÍTICA DE PRIVACIDADE
-// ==============================================================
 
 const List<_Secao> _privacidade = [
   _Secao('Resumo', [

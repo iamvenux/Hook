@@ -462,10 +462,6 @@ class _VeiculosScreenState
     }
   }
 
-  // ============================================================
-  // EXCLUIR VEÍCULO
-  // ============================================================
-
   Future<void> _confirmarExclusao(
     Map<String, dynamic> veiculo,
   ) async {
@@ -786,7 +782,6 @@ class _VeiculosScreenState
                   ),
                 ),
 
-                // Botão pequeno no canto superior
                 InkWell(
                   onTap: _abrirAdicionarVeiculo,
                   borderRadius:

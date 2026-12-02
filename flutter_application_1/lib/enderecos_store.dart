@@ -5,12 +5,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_service.dart';
 
-/// Endereço que o usuário salvou com um apelido (Casa, Trabalho...).
 class EnderecoSalvo {
   final String id;
   final String apelido;
 
-  /// 'casa', 'trabalho' ou 'outro'
   final String tipo;
   final String endereco;
   final double lat;
@@ -46,7 +44,6 @@ class EnderecoSalvo {
   }
 }
 
-/// Endereço usado recentemente como ponto de encontro.
 class EnderecoRecente {
   final String endereco;
   final double lat;
@@ -73,14 +70,6 @@ class EnderecoRecente {
   }
 }
 
-/// Endereços SALVOS: guardados no banco de dados do servidor, por conta.
-/// Assim eles aparecem de novo em qualquer sessão (ou aparelho), e não
-/// somem quando o app é reinstalado ou os dados do app são limpos.
-///
-/// Uma cópia fica também no aparelho (shared_preferences), só para a
-/// tela não ficar vazia se abrir sem internet; o servidor é quem manda.
-///
-/// Os RECENTES continuam só no aparelho (não precisam ir ao servidor).
 class EnderecosStore {
   EnderecosStore._();
 
@@ -91,10 +80,6 @@ class EnderecosStore {
 
   static String get _chaveSalvos => 'enderecos_salvos_$_usuario';
   static String get _chaveRecentes => 'enderecos_recentes_$_usuario';
-
-  // ------------------------------------------------------------
-  // SALVOS (servidor, com cache local de reserva)
-  // ------------------------------------------------------------
 
   static Future<List<EnderecoSalvo>> listarSalvos() async {
     try {
@@ -149,8 +134,6 @@ class EnderecosStore {
     );
   }
 
-  /// Adiciona ou atualiza (pelo id) no servidor. "Casa" e "Trabalho" são
-  /// únicos: salvar um novo substitui o anterior do mesmo tipo.
   static Future<void> salvar(EnderecoSalvo novo) async {
     try {
       final idFinal = await ApiService.instance.salvarEnderecoSalvo(
@@ -184,9 +167,6 @@ class EnderecosStore {
     } catch (e) {
       debugPrint('Hook: não foi possível salvar o endereço no servidor: $e');
 
-      // Sem servidor agora: guarda só no aparelho, para não perder o
-      // que a pessoa digitou. Na próxima vez com internet, o servidor
-      // volta a ser a fonte de verdade.
       final cache = await _lerCache();
 
       cache.removeWhere((e) =>
@@ -212,10 +192,6 @@ class EnderecosStore {
 
     await _gravarCache(cache);
   }
-
-  // ------------------------------------------------------------
-  // RECENTES (só no aparelho)
-  // ------------------------------------------------------------
 
   static Future<List<EnderecoRecente>> listarRecentes() async {
     final prefs = await SharedPreferences.getInstance();

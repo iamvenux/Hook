@@ -6,36 +6,19 @@ import 'package:http/http.dart' as http;
 import 'busca_endereco.dart' show ResultadoEndereco;
 import 'config_google.dart';
 
-/// Busca de endereços pelo Google (Places), que conhece bem as ruas e os
-/// números de cidades pequenas — ao contrário do mapa livre.
-///
-/// Tenta duas versões da API, porque depende de qual você ativou no
-/// Google Cloud:
-///  1. Places API (New)  -> places.googleapis.com/v1/places:searchText
-///  2. Places API legada -> maps.googleapis.com/maps/api/place/textsearch
-///
-/// Se nenhuma funcionar (chave sem permissão, API não ativada, sem rede),
-/// devolve null e quem chamou usa o mapa livre como reserva.
 class BuscaGoogle {
   BuscaGoogle._();
 
   static const Duration _tempoLimite = Duration(seconds: 8);
 
-  /// Raio em volta do ponto atual que o Google usa para priorizar
-  /// resultados (não é um limite rígido).
   static const double _raioMetros = 30000;
 
-  // Depois de uma recusa (API não ativada, chave sem permissão), não
-  // insistimos naquele caminho a cada letra digitada.
   static bool _novaIndisponivel = false;
   static bool _legadaIndisponivel = false;
 
   static bool get temChave =>
       chaveGoogle.isNotEmpty && chaveGoogle.startsWith('AIza');
 
-  /// null  = não foi possível usar o Google (quem chamou deve tentar
-  ///         o mapa livre).
-  /// lista = o Google respondeu (pode vir vazia, se não achou nada).
   static Future<List<ResultadoEndereco>?> buscar(
     String consulta, {
     ({double lat, double lng})? perto,
@@ -59,9 +42,6 @@ class BuscaGoogle {
     return null;
   }
 
-  // ─────────────────────────────────────────────
-  // Places API (New)
-  // ─────────────────────────────────────────────
   static Future<List<ResultadoEndereco>?> _apiNova(
     String texto,
     ({double lat, double lng})? perto,
@@ -112,7 +92,7 @@ class BuscaGoogle {
       final dados = jsonDecode(resposta.body);
 
       if (dados is! Map || dados['places'] is! List) {
-        // Respondeu 200 sem lugares: é uma busca sem resultado.
+
         return <ResultadoEndereco>[];
       }
 
@@ -152,9 +132,6 @@ class BuscaGoogle {
     }
   }
 
-  // ─────────────────────────────────────────────
-  // Places API legada (Text Search)
-  // ─────────────────────────────────────────────
   static Future<List<ResultadoEndereco>?> _apiLegada(
     String texto,
     ({double lat, double lng})? perto,
@@ -235,10 +212,6 @@ class BuscaGoogle {
     }
   }
 
-  // ─────────────────────────────────────────────
-  // "R. X, 259 - Vila Y, São Roque - SP, 18130-000, Brasil"
-  //  -> título "R. X, 259" | subtítulo "Vila Y, São Roque - SP"
-  // ─────────────────────────────────────────────
   @visibleForTesting
   static ResultadoEndereco montarResultado({
     required String nome,
@@ -248,7 +221,6 @@ class BuscaGoogle {
   }) {
     var f = formatado.trim();
 
-    // Fora o país e o CEP, que só ocupam espaço na lista.
     f = f.replaceAll(RegExp(r',\s*(Brasil|Brazil)\s*$'), '');
     f = f.replaceAll(RegExp(r',\s*\d{5}-?\d{3}'), '');
 
@@ -262,7 +234,6 @@ class BuscaGoogle {
     var bairro = '';
     var cidadeUf = partes.length > 1 ? partes.last : '';
 
-    // O trecho do meio costuma ser "259 - Vila Y" ou só "Vila Y".
     if (partes.length > 2) {
       final meio = partes[1];
 
@@ -276,7 +247,6 @@ class BuscaGoogle {
       }
     }
 
-    // O número pode vir junto da rua: "R. X 259 - Vila Y".
     final mTitulo = RegExp(r'^(.+?)\s*-\s*(.+)$').firstMatch(titulo);
 
     if (mTitulo != null && bairro.isEmpty) {
@@ -284,8 +254,6 @@ class BuscaGoogle {
       bairro = mTitulo.group(2)!.trim();
     }
 
-    // Ponto comercial (posto, mercado): o nome do lugar vira o título e
-    // a rua desce para a segunda linha.
     final primeiraPalavra =
         nome.isEmpty ? '' : nome.split(' ').first.toLowerCase();
 

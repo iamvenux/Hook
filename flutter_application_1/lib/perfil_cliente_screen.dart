@@ -9,8 +9,6 @@ import 'enderecos_salvos_screen.dart';
 import 'main.dart' show LoginScreen;
 import 'perfil_componentes.dart';
 
-/// Conteúdo da aba "Perfil" da home do cliente.
-/// Usado dentro do Scaffold da HomeScreen (não tem AppBar/bottomNav próprios).
 class PerfilClienteScreen extends StatefulWidget {
   const PerfilClienteScreen({super.key});
 
@@ -39,8 +37,6 @@ class _PerfilClienteScreenState
       ),
     );
 
-    // Os getters de ApiService.instance já refletem os dados
-    // novos; só precisamos reconstruir a tela pra exibi-los.
     if (mounted) {
       setState(() {});
     }

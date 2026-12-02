@@ -3,9 +3,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-/// Carrinho do motorista no mapa (círculo azul com um carro branco).
-/// Usado na tela do motorista e na do cliente, para os dois verem
-/// o mesmo símbolo.
 Future<BitmapDescriptor> criarIconeCarro() async {
   const size = 132.0;
   const azul = Color(0xFF1A7EF5);
@@ -15,7 +12,6 @@ Future<BitmapDescriptor> criarIconeCarro() async {
   final branco = Paint()..color = Colors.white;
   final centro = const Offset(size / 2, size / 2);
 
-  // sombra leve
   canvas.drawCircle(
     centro.translate(0, 3),
     size / 2 - 3,
@@ -32,7 +28,6 @@ Future<BitmapDescriptor> criarIconeCarro() async {
       ..strokeWidth = 5,
   );
 
-  // carroceria
   canvas.drawRRect(
     RRect.fromRectAndCorners(
       const Rect.fromLTWH(24, 58, 84, 30),
@@ -44,7 +39,6 @@ Future<BitmapDescriptor> criarIconeCarro() async {
     branco,
   );
 
-  // cabine
   canvas.drawRRect(
     RRect.fromRectAndCorners(
       const Rect.fromLTWH(37, 42, 58, 22),
@@ -54,7 +48,6 @@ Future<BitmapDescriptor> criarIconeCarro() async {
     branco,
   );
 
-  // janelas
   final janela = Paint()..color = azul;
   canvas.drawRRect(
     RRect.fromRectAndRadius(
@@ -71,7 +64,6 @@ Future<BitmapDescriptor> criarIconeCarro() async {
     janela,
   );
 
-  // rodas
   for (final x in [42.0, 90.0]) {
     canvas.drawCircle(Offset(x, 90), 11, branco);
     canvas.drawCircle(Offset(x, 90), 11, Paint()

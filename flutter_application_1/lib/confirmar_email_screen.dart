@@ -115,10 +115,6 @@ class _ConfirmarEmailScreenState
 
       if (!mounted) return;
 
-      // Login -> Criar conta -> Confirmar e-mail
-      //
-      // Volta até a primeira rota, que é Login.
-      // NÃO abre Home automaticamente.
       Navigator.of(context).popUntil(
         (route) =>
             route.isFirst,

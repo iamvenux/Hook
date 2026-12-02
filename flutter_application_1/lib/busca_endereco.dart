@@ -5,7 +5,6 @@ import 'package:http/http.dart' as http;
 
 import 'busca_google.dart';
 
-/// Um endereço encontrado pela busca.
 class ResultadoEndereco {
   final String titulo;
   final String subtitulo;
@@ -22,7 +21,6 @@ class ResultadoEndereco {
   });
 }
 
-/// Falha de rede/servidor na busca (diferente de "não achou nada").
 class BuscaEnderecoException implements Exception {
   final String mensagem;
 
@@ -32,14 +30,6 @@ class BuscaEnderecoException implements Exception {
   String toString() => mensagem;
 }
 
-/// Busca de endereços pelo Nominatim (OpenStreetMap): gratuito, sem chave.
-///
-/// Regras de uso do serviço respeitadas aqui:
-///  - identificação do app no User-Agent;
-///  - no máximo ~1 consulta por segundo (controle em [_esperarVez]);
-///  - resultados restritos ao Brasil.
-///
-/// O mapa e a conversão de ponto -> endereço continuam no `geocoding`.
 class BuscaEndereco {
   BuscaEndereco._();
 
@@ -62,7 +52,6 @@ class BuscaEndereco {
     _ultimaConsulta = DateTime.now();
   }
 
-  /// "r. antonio rocha 120" -> "Rua antonio rocha 120" (abreviações comuns).
   static String _normalizar(String consulta) {
     var texto = consulta.trim().replaceAll(RegExp(r'\s+'), ' ');
 
@@ -105,21 +94,12 @@ class BuscaEndereco {
     return r;
   }
 
-  /// Procura endereços. [perto] e [cidade] mantêm a busca na região de
-  /// quem está procurando (evita cair em bairro de outra cidade).
-  ///
-  /// Estratégia (para no primeiro passo que achar algo):
-  ///  1. texto completo + cidade, só na região;
-  ///  2. só a rua (+ cidade), na região, recolocando o número digitado;
-  ///  3. texto completo + cidade, sem limite de região.
   static Future<List<ResultadoEndereco>> buscar(
     String consulta, {
     ({double lat, double lng})? perto,
     String? cidade,
   }) async {
-    // Primeiro o Google (Places): ele conhece as ruas e os números das
-    // cidades pequenas, onde o mapa livre falha. Só usamos o mapa livre
-    // se o Google não puder responder (chave/API) ou não achar nada.
+
     final cidadeBusca = (cidade ?? '').trim();
 
     final jaTemCidade = cidadeBusca.isEmpty ||
@@ -141,8 +121,6 @@ class BuscaEndereco {
 
     final rua = partes.isEmpty ? base : partes.first;
 
-    // "Rua X, 259, Vila Y" ou "Rua X 259, Vila Y": acha o número e o bairro
-    // em qualquer posição.
     String? numero;
     var bairro = '';
 
@@ -176,14 +154,12 @@ class BuscaEndereco {
 
     final temRegiao = perto != null;
 
-    // 1) completo, só na região
     var resultados = await _consultar(
       comCidade(base),
       perto,
       local: temRegiao,
     );
 
-    // 2) só a rua, na região (o número digitado volta no título)
     if (resultados.isEmpty &&
         ruaSemNumero.length >= 3 &&
         (numero != null || bairro.isNotEmpty)) {
@@ -195,18 +171,14 @@ class BuscaEndereco {
 
     }
 
-    // 3) completo, sem restringir à região
     if (resultados.isEmpty && temRegiao) {
       resultados = await _consultar(comCidade(base), perto, local: false);
     }
 
-    // O que a pessoa digitou (número e bairro) vale mais do que o cadastro
-    // do mapa, que quase nunca tem cada casa.
     resultados = resultados
         .map((r) => _aplicarDigitado(r, ruaSemNumero, numero, bairro))
         .toList();
 
-    // Se digitou o bairro, o que combina com ele aparece primeiro.
     if (bairro.isNotEmpty && resultados.length > 1) {
       final alvo = _sem(bairro);
 
@@ -234,8 +206,6 @@ class BuscaEndereco {
       .where((p) => p.isNotEmpty && !_prefixos.contains(p))
       .toSet();
 
-  /// Se o resultado é a mesma rua que a pessoa digitou, usa o número e o
-  /// bairro digitados no lugar dos do mapa.
   static ResultadoEndereco _aplicarDigitado(
     ResultadoEndereco r,
     String ruaDigitada,
@@ -251,7 +221,6 @@ class BuscaEndereco {
       return r;
     }
 
-    // "São Roque - SP" (cidade e UF que o mapa devolveu)
     final partesSub = r.subtitulo.split(',').map((e) => e.trim()).toList();
     final cidadeUf = partesSub.isEmpty ? '' : partesSub.last;
 
@@ -297,7 +266,7 @@ class BuscaEndereco {
     };
 
     if (perto != null) {
-      final folga = local ? 0.25 : 0.6; // ~28 km ou ~65 km em volta
+      final folga = local ? 0.25 : 0.6;
       params['viewbox'] = [
         perto.lng - folga,
         perto.lat + folga,
@@ -400,7 +369,7 @@ class BuscaEndereco {
     if (rua.isNotEmpty) {
       titulo = numero.isNotEmpty ? '$rua, $numero' : rua;
     } else {
-      // comércio, praça, ponto de referência...
+
       titulo = _txt(item['name']);
 
       if (titulo.isEmpty) {

@@ -51,8 +51,11 @@ class ApiService {
     }
 
     if (defaultTargetPlatform == TargetPlatform.android) {
-      // 10.0.2.2 é como o emulador Android chama o PC onde ele roda.
-      return const ['10.0.2.2', ipDoPc];
+      // 10.0.2.2 é como o EMULADOR Android chama o PC onde ele roda.
+      // 'localhost' é pra celular FÍSICO ligado por cabo USB com
+      // `adb reverse tcp:80 tcp:80` ativo — funciona em qualquer rede
+      // (ou sem rede nenhuma), porque passa pelo próprio cabo.
+      return const ['10.0.2.2', 'localhost', ipDoPc];
     }
 
     if (defaultTargetPlatform == TargetPlatform.iOS) {

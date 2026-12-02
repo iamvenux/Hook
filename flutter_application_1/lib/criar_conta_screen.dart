@@ -121,10 +121,6 @@ class _CriarContaScreenState
         _carregando = false;
       });
 
-      // IMPORTANTE:
-      // Cadastro NÃO faz login e NÃO abre a Home.
-      //
-      // Vai para a confirmação do código.
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -998,11 +994,6 @@ class _CriarContaScreenState
   }
 }
 
-// ============================================================
-// MÁSCARA DE TELEFONE
-// (00) 00000-0000
-// ============================================================
-
 class TelefoneInputFormatter
     extends TextInputFormatter {
   @override
@@ -1066,4 +1057,3 @@ class TelefoneInputFormatter
     );
   }
 }
-

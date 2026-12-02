@@ -145,35 +145,8 @@ if ($resultado->num_rows === 0) {
     exit;
 }
 
-// Não permite placa duplicada em outro veículo.
-$stmt = $conn->prepare("
-    SELECT id
-    FROM veiculos
-    WHERE placa = ?
-      AND id <> ?
-    LIMIT 1
-");
-
-$stmt->bind_param(
-    "si",
-    $placa,
-    $veiculoId
-);
-
-$stmt->execute();
-
-$resultado = $stmt->get_result();
-
-if ($resultado->num_rows > 0) {
-    http_response_code(409);
-
-    echo json_encode([
-        "sucesso" => false,
-        "mensagem" => "Já existe outro veículo com essa placa."
-    ]);
-
-    exit;
-}
+// A mesma placa pode existir em mais de uma conta (ex: duas pessoas donas
+// do mesmo carro). O que diferencia um veículo do outro é só o id no banco.
 
 $stmt = $conn->prepare("
     UPDATE veiculos

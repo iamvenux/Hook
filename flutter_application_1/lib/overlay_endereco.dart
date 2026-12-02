@@ -13,7 +13,6 @@ const Color pretoPrincipal = Color(0xFF1A1A1A);
 const Color cinzaTexto = Color(0xFF8A8A8A);
 const Color cinzaFundo = Color(0xFFF5F5F5);
 
-/// Resultado de uma busca de endereço.
 class _Sugestao {
   final String titulo;
   final String subtitulo;
@@ -28,7 +27,6 @@ class _Sugestao {
   });
 }
 
-/// Monta as partes legíveis de um [Placemark].
 List<String> _partesDoPlacemark(Placemark p) {
   String limpo(String? v) => (v ?? '').trim();
 
@@ -52,10 +50,6 @@ List<String> _partesDoPlacemark(Placemark p) {
 String _enderecoDoPlacemark(Placemark p) =>
     _partesDoPlacemark(p).join(', ');
 
-/// Tela (em tela cheia) para escolher o ponto de encontro:
-/// busca com sugestões, endereços salvos, recentes e seleção no mapa.
-///
-/// Devolve `{'endereco': String, 'lat': double, 'lng': double}`.
 class EnderecoOverlay extends StatefulWidget {
   final String enderecoAtual;
   final LatLng? coordenadaAtual;
@@ -63,8 +57,6 @@ class EnderecoOverlay extends StatefulWidget {
   final String titulo;
   final String textoConfirmar;
 
-  /// Quando true (cadastro de endereço salvo) não mostra salvos/recentes
-  /// e não registra o ponto escolhido no histórico.
   final bool modoCadastro;
 
   const EnderecoOverlay({
@@ -81,7 +73,7 @@ class EnderecoOverlay extends StatefulWidget {
 }
 
 class _EnderecoOverlayState extends State<EnderecoOverlay> {
-  static const LatLng _posicaoPadrao = LatLng(-23.5650, -46.6520);
+  static const LatLng _posicaoPadrao = LatLng(-23.5297, -47.1358);
 
   final _buscaController = TextEditingController();
   Timer? _debounce;
@@ -97,17 +89,11 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
   bool _modoMapa = false;
   late LatLng _pin;
 
-  // O pin começa numa posição padrão (capital). Só depois que a pessoa
-  // escolhe um ponto ele serve de referência para a busca — senão a
-  // busca procurava na cidade errada.
   bool _pinEscolhido = false;
   String _enderecoPin = '';
   bool _resolvendoPin = false;
   GoogleMapController? _mapController;
 
-  // Se o Google Maps não criar o mapa em alguns segundos (chave sem o
-  // "Maps SDK for Android", sem internet...), mostramos um aviso no
-  // lugar da tela branca.
   Timer? _timerMapa;
   bool _mapaFalhou = false;
 
@@ -151,10 +137,6 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
     super.dispose();
   }
 
-  // ------------------------------------------------------------
-  // DADOS
-  // ------------------------------------------------------------
-
   Future<void> _carregarListas() async {
     final salvos = await EnderecosStore.listarSalvos();
     final recentes = await EnderecosStore.listarRecentes();
@@ -166,10 +148,6 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
       _recentes = recentes;
     });
   }
-
-  // ------------------------------------------------------------
-  // BUSCA
-  // ------------------------------------------------------------
 
   void _onBuscaChanged(String texto) {
     _debounce?.cancel();
@@ -191,7 +169,6 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
       _erroBusca = false;
     });
 
-    // Espera a pessoa parar de digitar antes de consultar.
     _debounce = Timer(
       const Duration(milliseconds: 450),
       () => _buscar(consulta),
@@ -200,10 +177,7 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
 
   Future<void> _buscar(String consulta) async {
     try {
-      // Dá preferência ao que está perto de onde a pessoa está / do pin.
-      // Sem referência de verdade (cadastro de endereço novo, por
-      // exemplo), procura no Brasil inteiro: é melhor do que procurar
-      // na cidade errada e dizer que o endereço não existe.
+
       final centro =
           widget.coordenadaAtual ?? (_pinEscolhido ? _pin : null);
 
@@ -252,7 +226,6 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
   String? _cidadeCache;
   LatLng? _cidadeCentro;
 
-  /// Nome da cidade do ponto (para a busca não sair da região).
   Future<String?> _cidadeDe(LatLng centro) async {
     if (_cidadeCentro == centro) return _cidadeCache;
 
@@ -272,7 +245,7 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
         _cidadeCache = l.isNotEmpty ? l : (c.isNotEmpty ? c : null);
       }
     } catch (_) {
-      // sem cidade: a busca segue só com a região (viewbox)
+
     }
 
     return _cidadeCache;
@@ -289,10 +262,6 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
       _erroBusca = false;
     });
   }
-
-  // ------------------------------------------------------------
-  // MAPA
-  // ------------------------------------------------------------
 
   void _irParaMapa(LatLng pos, String endereco) {
     FocusScope.of(context).unfocus();
@@ -328,7 +297,7 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
         endereco = _enderecoDoPlacemark(pm.first);
       }
     } catch (_) {
-      // sem endereço: tratado abaixo
+
     }
 
     if (!mounted || _pin != pos) return;
@@ -348,10 +317,6 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
 
     _resolverEndereco(pos);
   }
-
-  // ------------------------------------------------------------
-  // AÇÕES
-  // ------------------------------------------------------------
 
   Future<void> _confirmar(String endereco, LatLng pos) async {
     if (!widget.modoCadastro) {
@@ -395,10 +360,6 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
     await EnderecosStore.limparRecentes();
     await _carregarListas();
   }
-
-  // ------------------------------------------------------------
-  // UI
-  // ------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
@@ -460,8 +421,6 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
       ),
     );
   }
-
-  // ---------------- BUSCA + LISTAS ----------------
 
   Widget _buildBusca() {
     final consultando = _buscaController.text.trim().length >= 3;
@@ -764,8 +723,6 @@ class _EnderecoOverlayState extends State<EnderecoOverlay> {
       ),
     );
   }
-
-  // ---------------- MAPA ----------------
 
   Widget _buildMapa() {
     if (_mapController == null && _timerMapa == null) _vigiarMapa();

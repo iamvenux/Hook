@@ -12,8 +12,6 @@ const Color _cinzaTexto = Color(0xFF8A8A8A);
 const Color _cinzaFundo = Color(0xFFF5F5F5);
 const Color _vermelho = Color(0xFFEF4444);
 
-/// Configurações do app (cliente e motorista).
-/// As preferências ficam salvas no aparelho, por usuário.
 class ConfiguracoesScreen extends StatefulWidget {
   const ConfiguracoesScreen({super.key});
 
@@ -134,7 +132,6 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
 
     if (excluiu != true || !mounted) return;
 
-    // A sessão já foi encerrada no ApiService: volta para o login.
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,
@@ -416,10 +413,6 @@ class _ConfiguracoesScreenState extends State<ConfiguracoesScreen> {
   }
 }
 
-// ==============================================================
-// FOLHA: ALTERAR SENHA (usa o endpoint real atualizar_perfil.php)
-// ==============================================================
-
 class _AlterarSenhaSheet extends StatefulWidget {
   const _AlterarSenhaSheet();
 
@@ -643,10 +636,6 @@ class _AlterarSenhaSheetState extends State<_AlterarSenhaSheet> {
     );
   }
 }
-
-// ==============================================================
-// FOLHA: EXCLUIR CONTA (excluir_conta.php)
-// ==============================================================
 
 class _ExcluirContaSheet extends StatefulWidget {
   const _ExcluirContaSheet();

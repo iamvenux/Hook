@@ -8,8 +8,6 @@ import 'editar_perfil_screen.dart';
 import 'main.dart' show LoginScreen;
 import 'perfil_componentes.dart';
 
-/// Conteúdo da aba "Perfil" da home do motorista/socorrista.
-/// Usado dentro do Scaffold da HomeSocorristaScreen (não tem bottomNav próprio).
 class PerfilSocorristaScreen extends StatefulWidget {
   final String nome;
   final String tipoAtuacao;
@@ -41,7 +39,6 @@ class _PerfilSocorristaScreenState extends State<PerfilSocorristaScreen> {
       MaterialPageRoute(builder: (_) => const EditarPerfilScreen()),
     );
 
-    // ApiService já guarda os dados novos; só reconstrói a tela.
     if (mounted) setState(() {});
   }
 

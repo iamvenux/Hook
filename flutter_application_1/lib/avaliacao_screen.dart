@@ -9,16 +9,11 @@ const Color _cinza = Color(0xFF8A8A8A);
 const Color _cinzaFundo = Color(0xFFF5F5F5);
 const Color _amarelo = Color(0xFFFFB400);
 
-/// Tela de avaliação do atendimento. Serve para o cliente avaliar o
-/// motorista e para o motorista avaliar o cliente.
-///
-/// Fecha devolvendo `true` quando a avaliação foi enviada.
 class AvaliacaoScreen extends StatefulWidget {
   final int solicitacaoId;
   final String nomeAvaliado;
   final String? fotoAvaliado;
 
-  /// true = quem avalia é o motorista (muda os textos).
   final bool avaliadorMotorista;
 
   const AvaliacaoScreen({
@@ -84,7 +79,6 @@ class _AvaliacaoScreenState extends State<AvaliacaoScreen> {
 
       setState(() => _enviando = false);
 
-      // "Você já avaliou" não é erro para a pessoa: só fecha.
       final jaAvaliou = e.mensagem.toLowerCase().contains('já avaliou');
 
       ScaffoldMessenger.of(context).showSnackBar(

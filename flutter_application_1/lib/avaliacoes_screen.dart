@@ -8,8 +8,6 @@ const Color _preto = Color(0xFF1A1A1A);
 const Color _cinzaTexto = Color(0xFF8A8A8A);
 const Color _estrela = Color(0xFFF5B301);
 
-/// Nota geral recebida + avaliações que a própria pessoa deu.
-/// Por privacidade, não mostra quem avaliou nem o que escreveram sobre ela.
 class AvaliacoesScreen extends StatefulWidget {
   const AvaliacoesScreen({super.key});
 

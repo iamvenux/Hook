@@ -9,10 +9,6 @@ import 'rota_socorrista_screen.dart';
 import 'perfil_componentes.dart';
 import 'perfil_socorrista_screen.dart';
 
-// ============================================================
-// MODELO DO CHAMADO
-// ============================================================
-
 class ChamadoDisponivel {
   final int id;
 
@@ -33,6 +29,10 @@ class ChamadoDisponivel {
 
   final String formaPagamento;
 
+  // Troco (só faz sentido quando formaPagamento == 'Dinheiro').
+  final bool precisaTroco;
+  final double? trocoPara;
+
   final String veiculo;
   final String? placaVeiculo;
 
@@ -50,15 +50,13 @@ class ChamadoDisponivel {
     required this.longitude,
     required this.valorEstimado,
     required this.formaPagamento,
+    this.precisaTroco = false,
+    this.trocoPara,
     required this.veiculo,
     this.placaVeiculo,
     required this.criadoEm,
   });
 }
-
-// ============================================================
-// HOME SOCORRISTA
-// ============================================================
 
 class HomeSocorristaScreen extends StatefulWidget {
   const HomeSocorristaScreen({
@@ -90,10 +88,6 @@ class _HomeSocorristaScreenState
   static const Color cinzaOffline =
       Color(0xFFB0B0B0);
 
-  // ============================================================
-  // ESTADOS
-  // ============================================================
-
   bool _online = false;
 
   bool _carregando = false;
@@ -106,7 +100,6 @@ class _HomeSocorristaScreenState
 
   int _tabIndex = 0;
 
-  // Histórico de atendimentos (aba do meio)
   List<Map<String, dynamic>> _historico = [];
   Map<String, dynamic> _resumoHistorico = {};
   bool _carregandoHistorico = false;
@@ -116,15 +109,9 @@ class _HomeSocorristaScreenState
 
   Timer? _pollingTimer;
 
-  // Chamados já aceitos nesta sessão: não voltam à lista nem se forem
-  // cancelados depois (protótipo, sem outros motoristas).
   static final Set<int> _ocultos = <int>{};
 
   Position? _posicaoAtual;
-
-  // ============================================================
-  // DADOS DO MOTORISTA LOGADO
-  // ============================================================
 
   String get _nomeSocorrista {
     return ApiService.instance.nomeUsuario ??
@@ -134,10 +121,6 @@ class _HomeSocorristaScreenState
   String get _tipoAtuacao {
     return 'Motorista';
   }
-
-  // ============================================================
-  // INIT / DISPOSE
-  // ============================================================
 
   @override
   void initState() {
@@ -150,10 +133,6 @@ class _HomeSocorristaScreenState
 
     super.dispose();
   }
-
-  // ============================================================
-  // PERMISSÃO DE LOCALIZAÇÃO
-  // ============================================================
 
   Future<bool> _verificarPermissaoLocalizacao() async {
     final servicoAtivo =
@@ -202,10 +181,6 @@ class _HomeSocorristaScreenState
     return true;
   }
 
-  // ============================================================
-  // PEGAR LOCALIZAÇÃO
-  // ============================================================
-
   Future<Position?> _obterLocalizacao() async {
     final permitido =
         await _verificarPermissaoLocalizacao();
@@ -232,10 +207,6 @@ class _HomeSocorristaScreenState
     }
   }
 
-  // ============================================================
-  // ONLINE / OFFLINE
-  // ============================================================
-
   Future<void> _toggleOnline(
     bool valor,
   ) async {
@@ -261,7 +232,6 @@ class _HomeSocorristaScreenState
           return;
         }
 
-        // Salva a posição inicial no banco.
         await ApiService.instance
             .atualizarLocalizacao(
           latitude:
@@ -270,7 +240,6 @@ class _HomeSocorristaScreenState
               position.longitude,
         );
 
-        // Motorista fica disponível.
         await ApiService.instance
             .atualizarDisponibilidade(
           disponivel: true,
@@ -333,10 +302,6 @@ class _HomeSocorristaScreenState
     }
   }
 
-  // ============================================================
-  // POLLING DE CHAMADOS
-  // ============================================================
-
   void _iniciarPolling() {
     _pollingTimer?.cancel();
 
@@ -351,10 +316,6 @@ class _HomeSocorristaScreenState
       },
     );
   }
-
-  // ============================================================
-  // BUSCAR CHAMADOS REAIS
-  // ============================================================
 
   Future<void> _buscarChamados({
     bool mostrarCarregamento = true,
@@ -379,8 +340,6 @@ class _HomeSocorristaScreenState
 
       if (!mounted) return;
 
-      // Atualiza posição do motorista
-      // de tempos em tempos.
       final position =
           await _obterLocalizacao();
 
@@ -394,8 +353,7 @@ class _HomeSocorristaScreenState
                 position.longitude,
           );
         } catch (_) {
-          // Não bloqueia a lista por erro
-          // de atualização da localização.
+
         }
       }
 
@@ -450,9 +408,6 @@ class _HomeSocorristaScreenState
               distanciaMetros / 1000;
         }
 
-        // Protótipo: o GPS do emulador fica nos EUA, o que mostrava
-        // "9.600 km" no chamado. Sem posição confiável, usamos a mesma
-        // distância do trajeto simulado (3 km).
         if (!distanciaKm.isFinite ||
             distanciaKm <= 0 ||
             distanciaKm > 50) {
@@ -537,6 +492,16 @@ class _HomeSocorristaScreenState
                 item['forma_pagamento']
                         ?.toString() ??
                     '',
+            precisaTroco:
+                item['precisa_troco'] == true ||
+                    item['precisa_troco'] == 1 ||
+                    item['precisa_troco'] == '1',
+            trocoPara:
+                item['troco_para'] == null
+                    ? null
+                    : _paraDouble(
+                        item['troco_para'],
+                      ),
             veiculo:
                 veiculoTexto.isEmpty
                     ? 'Veículo'
@@ -550,7 +515,6 @@ class _HomeSocorristaScreenState
         );
       }
 
-      // Mais próximos primeiro.
       lista.sort(
         (a, b) =>
             a.distanciaKm.compareTo(
@@ -582,10 +546,6 @@ class _HomeSocorristaScreenState
     }
   }
 
-  // ============================================================
-  // ACEITAR CHAMADO
-  // ============================================================
-
   Future<void> _aceitarChamado(
     ChamadoDisponivel chamado,
   ) async {
@@ -595,6 +555,9 @@ class _HomeSocorristaScreenState
         await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: Colors.white,
+      // Sem isso, o conteúdo (que agora pode incluir a linha de troco)
+      // fica preso numa altura fixa e pode "vazar" por cima dos botões.
+      isScrollControlled: true,
       shape:
           const RoundedRectangleBorder(
         borderRadius:
@@ -616,21 +579,18 @@ class _HomeSocorristaScreenState
     setState(() {
       _aceitandoChamado = true;
 
-      // Some da lista na hora e não volta mais.
       _ocultos.add(chamado.id);
       _chamados.removeWhere((c) => c.id == chamado.id);
     });
 
     try {
-      // Aceita no banco.
+
       await ApiService.instance
           .aceitarSolicitacao(
         solicitacaoId:
             chamado.id,
       );
 
-      // Assim que aceitar,
-      // passa para a caminho.
       await ApiService.instance
           .atualizarStatus(
         solicitacaoId:
@@ -642,10 +602,6 @@ class _HomeSocorristaScreenState
       final position =
           await _obterLocalizacao();
 
-      // Só manda a posição real se ela fizer sentido para este chamado.
-      // No emulador o GPS fica nos EUA, e isso jogava o guincho a
-      // milhares de quilômetros na tela do cliente. Quando não serve,
-      // quem manda a posição é a simulação da tela de rota.
       if (position != null) {
         final metros = Geolocator.distanceBetween(
           position.latitude,
@@ -686,11 +642,6 @@ class _HomeSocorristaScreenState
                       0.005,
                 );
 
-      // Usamos push (não pushReplacement) para manter esta tela
-      // (HomeSocorristaScreen) na pilha de navegação. Assim, quando
-      // o motorista terminar ou cancelar o atendimento em
-      // RotaSocorristaScreen, o Navigator.pop(context) de lá volta
-      // pra cá normalmente, em vez de não ter nada pra voltar.
       await Navigator.push(
         context,
         MaterialPageRoute(
@@ -722,12 +673,6 @@ class _HomeSocorristaScreenState
         ),
       );
 
-      // Voltamos da tela de rota (atendimento concluído ou
-      // cancelado). Se o motorista ainda estiver online, retoma
-      // a busca por novos chamados — sem isso ele ficava "online"
-      // na tela mas nunca mais recebia chamados novos, porque o
-      // timer de polling tinha sido cancelado acima e nada o
-      // reiniciava.
       if (!mounted) return;
 
       if (_online) {
@@ -744,8 +689,6 @@ class _HomeSocorristaScreenState
         _aceitandoChamado = false;
       });
 
-      // Pode ter sido aceita por
-      // outro motorista.
       await _buscarChamados(
         mostrarCarregamento: false,
       );
@@ -763,7 +706,6 @@ class _HomeSocorristaScreenState
     } catch (_) {
       if (!mounted) return;
 
-      // Falha de rede: o chamado pode voltar à lista.
       _ocultos.remove(chamado.id);
 
       setState(() {
@@ -781,10 +723,6 @@ class _HomeSocorristaScreenState
     }
   }
 
-  // ============================================================
-  // BUILD
-  // ============================================================
-
   @override
   Widget build(
     BuildContext context,
@@ -795,8 +733,7 @@ class _HomeSocorristaScreenState
       body: SafeArea(
         child: Column(
           children: [
-            // Na aba Perfil não mostramos este cabeçalho: a tela de
-            // perfil já tem o seu próprio, igual ao do cliente.
+
             if (_tabIndex != 2) _buildHeader(),
 
             if (_tabIndex != 2)
@@ -821,10 +758,6 @@ class _HomeSocorristaScreenState
           _buildBottomNav(),
     );
   }
-
-  // ============================================================
-  // HEADER
-  // ============================================================
 
   Widget _buildHeader() {
     return Container(
@@ -883,10 +816,6 @@ class _HomeSocorristaScreenState
       ),
     );
   }
-
-  // ============================================================
-  // TOGGLE ONLINE
-  // ============================================================
 
   Widget _buildToggleOnline() {
     return Container(
@@ -1007,10 +936,6 @@ class _HomeSocorristaScreenState
     );
   }
 
-  // ============================================================
-  // LISTA
-  // ============================================================
-
   Widget _buildListaChamados() {
     if (!_online) {
       return _buildEstadoVazio(
@@ -1059,28 +984,41 @@ class _HomeSocorristaScreenState
             8,
           ),
           child: Row(
+            mainAxisAlignment:
+                MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '${_chamados.length} chamado${_chamados.length > 1 ? 's' : ''} disponível${_chamados.length > 1 ? 'is' : ''}',
-                style:
-                    const TextStyle(
-                  fontSize: 14,
-                  fontWeight:
-                      FontWeight.w700,
-                  color:
-                      pretoPrincipal,
+              Flexible(
+                child: Text(
+                  '${_chamados.length} chamado${_chamados.length > 1 ? 's' : ''} disponível${_chamados.length > 1 ? 'is' : ''}',
+                  maxLines: 1,
+                  overflow:
+                      TextOverflow.ellipsis,
+                  style:
+                      const TextStyle(
+                    fontSize: 14,
+                    fontWeight:
+                        FontWeight.w700,
+                    color:
+                        pretoPrincipal,
+                  ),
                 ),
               ),
 
-              const Spacer(),
+              const SizedBox(width: 8),
 
-              const Text(
-                'Mais próximos primeiro',
-                style:
-                    TextStyle(
-                  fontSize: 12,
-                  color:
-                      cinzaTexto,
+              Flexible(
+                child: Text(
+                  'Mais próximos primeiro',
+                  maxLines: 1,
+                  overflow:
+                      TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style:
+                      const TextStyle(
+                    fontSize: 12,
+                    color:
+                        cinzaTexto,
+                  ),
                 ),
               ),
             ],
@@ -1127,10 +1065,6 @@ class _HomeSocorristaScreenState
       ],
     );
   }
-
-  // ============================================================
-  // HISTÓRICO
-  // ============================================================
 
   Future<void> _carregarHistorico() async {
     if (_carregandoHistorico) return;
@@ -1488,7 +1422,6 @@ class _HomeSocorristaScreenState
     return 'R\$ $buffer,${partes[1]}';
   }
 
-  /// "2026-11-16 17:18:14" -> "16/11/2026 às 17:18"
   String _dataHora(String? bruto) {
     if (bruto == null || bruto.isEmpty) return '-';
 
@@ -1501,10 +1434,6 @@ class _HomeSocorristaScreenState
     return '${dois(data.day)}/${dois(data.month)}/${data.year} '
         'às ${dois(data.hour)}:${dois(data.minute)}';
   }
-
-  // ============================================================
-  // ESTADO VAZIO
-  // ============================================================
 
   Widget _buildEstadoVazio({
     required IconData icon,
@@ -1576,10 +1505,6 @@ class _HomeSocorristaScreenState
       ),
     );
   }
-
-  // ============================================================
-  // BOTTOM NAV
-  // ============================================================
 
   Widget _buildBottomNav() {
     return Container(
@@ -1661,10 +1586,6 @@ class _HomeSocorristaScreenState
     );
   }
 
-  // ============================================================
-  // AUXILIARES
-  // ============================================================
-
   int _paraInt(
     dynamic valor,
   ) {
@@ -1695,10 +1616,6 @@ class _HomeSocorristaScreenState
         0;
   }
 }
-
-// ============================================================
-// CARD DO CHAMADO
-// ============================================================
 
 class _CardChamado
     extends StatelessWidget {
@@ -1959,19 +1876,31 @@ class _CardChamado
             ),
 
             Row(
+              mainAxisAlignment:
+                  MainAxisAlignment
+                      .spaceBetween,
               children: [
-                Text(
-                  chamado
-                      .formaPagamento,
-                  style:
-                      const TextStyle(
-                    fontSize: 12,
-                    color:
-                        cinzaTexto,
+                Flexible(
+                  child: Text(
+                    chamado.precisaTroco &&
+                            chamado.trocoPara !=
+                                null
+                        ? '${chamado.formaPagamento} · troco p/ R\$ ${chamado.trocoPara!.toStringAsFixed(2).replaceAll('.', ',')}'
+                        : chamado
+                            .formaPagamento,
+                    maxLines: 1,
+                    overflow:
+                        TextOverflow.ellipsis,
+                    style:
+                        const TextStyle(
+                      fontSize: 12,
+                      color:
+                          cinzaTexto,
+                    ),
                   ),
                 ),
 
-                const Spacer(),
+                const SizedBox(width: 8),
 
                 Text(
                   'R\$ ${chamado.valorEstimado.toStringAsFixed(2).replaceAll('.', ',')}',
@@ -2048,10 +1977,6 @@ class _CardChamado
   }
 }
 
-// ============================================================
-// MODAL DE CONFIRMAÇÃO
-// ============================================================
-
 class _ModalConfirmarAceite
     extends StatelessWidget {
   final ChamadoDisponivel chamado;
@@ -2073,7 +1998,11 @@ class _ModalConfirmarAceite
   Widget build(
     BuildContext context,
   ) {
-    return Padding(
+    return SingleChildScrollView(
+      // Em vez de deixar o conteúdo (que agora pode incluir a linha de
+      // troco) estourar por cima dos botões, a folha inteira passa a
+      // rolar quando não cabe na tela.
+      child: Padding(
       padding:
           const EdgeInsets.fromLTRB(
         24,
@@ -2198,6 +2127,19 @@ class _ModalConfirmarAceite
                   'Distância',
                   '${chamado.distanciaKm.toStringAsFixed(1)} km de você',
                 ),
+
+                if (chamado.precisaTroco &&
+                    chamado.trocoPara != null) ...[
+                  const SizedBox(
+                    height: 10,
+                  ),
+                  _buildLinha(
+                    Icons
+                        .payments_outlined,
+                    'Troco para',
+                    'R\$ ${chamado.trocoPara!.toStringAsFixed(2).replaceAll('.', ',')}',
+                  ),
+                ],
               ],
             ),
           ),
@@ -2307,6 +2249,7 @@ class _ModalConfirmarAceite
             ],
           ),
         ],
+      ),
       ),
     );
   }

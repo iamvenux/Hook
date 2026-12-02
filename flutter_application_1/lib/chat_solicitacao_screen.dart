@@ -8,7 +8,6 @@ class ChatSolicitacaoScreen extends StatefulWidget {
   final int solicitacaoId;
   final String titulo;
 
-  /// true = quem está no chat é o motorista (muda as respostas prontas).
   final bool motorista;
 
   const ChatSolicitacaoScreen({
@@ -176,7 +175,6 @@ class _ChatSolicitacaoScreenState
     }
   }
 
-  /// "2026-11-14 09:50:12" -> "09:50"
   String _hora(String? bruto) {
     if (bruto == null) return '';
 

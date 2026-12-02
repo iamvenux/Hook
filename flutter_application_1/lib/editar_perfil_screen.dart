@@ -11,9 +11,6 @@ const Color _preto = Color(0xFF1A1A1A);
 const Color _cinzaTexto = Color(0xFF8A8A8A);
 const Color _cinzaFundo = Color(0xFFF5F5F5);
 
-/// Tela de edição de perfil (cliente e motorista).
-/// Nome, telefone e foto são salvos direto (com validação no servidor).
-/// O e-mail só muda depois de confirmar um código enviado ao novo endereço.
 class EditarPerfilScreen extends StatefulWidget {
   const EditarPerfilScreen({super.key});
 
@@ -47,10 +44,6 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
   String get _email => ApiService.instance.emailUsuario ?? '';
 
   String get _telefone => ApiService.instance.telefoneUsuario ?? '';
-
-  // ----------------------------------------------------------
-  // FOTO DE PERFIL
-  // ----------------------------------------------------------
 
   Future<void> _abrirOpcoesFoto() async {
     final temFoto = (ApiService.instance.fotoUsuario ?? '').isNotEmpty;
@@ -540,10 +533,6 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
   }
 }
 
-// ==============================================================
-// FOLHA: ALTERAR E-MAIL (COM CÓDIGO REAL) / TELEFONE (DIRETO)
-// ==============================================================
-
 class _AlterarContatoSheet extends StatefulWidget {
   final bool email;
   final String nomeAtual;
@@ -565,7 +554,6 @@ class _AlterarContatoSheetState extends State<_AlterarContatoSheet> {
   final _valorController = TextEditingController();
   final _codigoController = TextEditingController();
 
-  /// 0 = digitar o novo valor, 1 = digitar o código recebido (só e-mail)
   int _etapa = 0;
   bool _carregando = false;
   String? _erro;
@@ -607,7 +595,6 @@ class _AlterarContatoSheetState extends State<_AlterarContatoSheet> {
     return null;
   }
 
-  /// E-mail: pede o código ao servidor. Telefone: salva direto.
   Future<void> _continuar() async {
     final erro = _validarValor(_valorController.text);
 

@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 
-/// Pontos e duração (em segundos) de uma rota por ruas.
 class RotaOsrm {
   final List<LatLng> pontos;
   final int duracaoSegundos;
@@ -12,15 +11,6 @@ class RotaOsrm {
   const RotaOsrm(this.pontos, this.duracaoSegundos);
 }
 
-/// Busca a rota por ruas entre dois pontos.
-///
-/// Usada pelas duas telas (motorista e cliente), para as duas terem a
-/// mesma chance de achar a rota de ruas em vez de cair na linha reta.
-/// Tenta mais de um servidor público, porque o OSRM de demonstração
-/// (o principal) costuma ficar instável ou fora do ar.
-///
-/// Devolve null só se NENHUM servidor respondeu — quem chamou decide
-/// o que fazer nesse caso (normalmente usar a linha reta como reserva).
 Future<RotaOsrm?> buscarRotaPorRuas(
   LatLng origem,
   LatLng destino, {
@@ -75,7 +65,6 @@ Future<RotaOsrm?> buscarRotaPorRuas(
   return null;
 }
 
-/// Decodifica o formato "polyline" (Google/OSRM) em uma lista de pontos.
 List<LatLng> decodePolyline(String encoded) {
   final result = <LatLng>[];
 

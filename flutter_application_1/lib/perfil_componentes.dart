@@ -9,7 +9,6 @@ const Color _cinzaTexto = Color(0xFF8A8A8A);
 const Color _vermelho = Color(0xFFEF4444);
 const Color _vermelhoClaro = Color(0xFFFDECEC);
 
-/// Telefone só com dígitos -> (11) 99999-9999.
 String formatarTelefone(String? bruto) {
   final d = (bruto ?? '').replaceAll(RegExp(r'\D'), '');
 
@@ -24,8 +23,6 @@ String formatarTelefone(String? bruto) {
   return bruto ?? '';
 }
 
-
-/// Iniciais do nome (até 2 letras).
 String iniciaisDoNome(String nome) {
   final partes = nome.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
 
@@ -34,14 +31,11 @@ String iniciaisDoNome(String nome) {
   return partes.take(2).map((p) => p[0]).join().toUpperCase();
 }
 
-/// Avatar do usuário: mostra a foto quando existe; senão, as iniciais.
-/// [fotoUrl] é o caminho vindo do servidor (ex.: uploads/perfil/u1_ab.jpg).
 class AvatarUsuario extends StatelessWidget {
   final String nome;
   final String? fotoUrl;
   final double tamanho;
 
-  /// null = círculo; senão, cantos arredondados com esse raio.
   final double? raio;
   final Color fundo;
   final Color corTexto;
@@ -108,7 +102,6 @@ class AvatarUsuario extends StatelessWidget {
   }
 }
 
-/// Avatar grande + nome + contatos + botão "Editar perfil".
 class PerfilCabecalho extends StatelessWidget {
   final String nome;
   final String? fotoUrl;
@@ -182,7 +175,6 @@ class PerfilCabecalho extends StatelessWidget {
   }
 }
 
-/// Linha da lista do perfil (ícone em quadrado + título + seta).
 class PerfilOpcao extends StatelessWidget {
   final IconData icone;
   final String titulo;

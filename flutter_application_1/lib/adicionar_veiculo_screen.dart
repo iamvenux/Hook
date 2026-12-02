@@ -91,10 +91,6 @@ class _AdicionarVeiculoScreenState
     super.dispose();
   }
 
-  // ============================================================
-  // SALVAR
-  // ============================================================
-
   Future<void> _salvarVeiculo() async {
     if (_salvando) return;
 
@@ -242,10 +238,6 @@ class _AdicionarVeiculoScreenState
       ),
     );
   }
-
-  // ============================================================
-  // BUILD
-  // ============================================================
 
   @override
   Widget build(

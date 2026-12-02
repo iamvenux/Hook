@@ -21,7 +21,7 @@ return [
     "host" => "smtp.gmail.com",
     "port" => 587,
     "username" => "liviasdias12@gmail.com",
-    "password" => "uafz flvt grna tigg",
+    "password" => "xenbclwoymgjmonn",
     "from_email" => "liviasdias12@gmail.com",
     "from_name" => "Hook",
 ];

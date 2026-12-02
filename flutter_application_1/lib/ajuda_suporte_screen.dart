@@ -9,7 +9,6 @@ const Color _cinzaTexto = Color(0xFF8A8A8A);
 const Color _cinzaFundo = Color(0xFFF5F5F5);
 const Color _borda = Color(0xFFEEEEEE);
 
-// Contatos de exemplo (substituir pelos reais quando existirem).
 const String _emailSuporte = 'suporte@hook.app.br';
 const String _telefoneSuporte = '(11) 4000-1234';
 
@@ -206,7 +205,6 @@ const List<_Pergunta> _perguntasMotorista = [
   ),
 ];
 
-/// Tela de Ajuda e suporte, para cliente e motorista.
 class AjudaSuporteScreen extends StatefulWidget {
   final bool motorista;
 

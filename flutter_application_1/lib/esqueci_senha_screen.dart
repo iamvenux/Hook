@@ -60,10 +60,6 @@ class _EsqueciSenhaScreenState
     super.dispose();
   }
 
-  // ============================================================
-  // ETAPA 1 - ENVIAR CÓDIGO
-  // ============================================================
-
   Future<void> _enviarCodigo() async {
     final email =
         _emailController.text.trim();
@@ -125,10 +121,6 @@ class _EsqueciSenhaScreenState
     }
   }
 
-  // ============================================================
-  // REENVIAR CÓDIGO
-  // ============================================================
-
   Future<void> _reenviarCodigo() async {
     if (_reenviando ||
         _email.isEmpty) {
@@ -140,13 +132,7 @@ class _EsqueciSenhaScreenState
     });
 
     try {
-      /*
-       * IMPORTANTE:
-       * Reenviar no "Esqueci a senha" chama NOVAMENTE
-       * solicitar_recuperacao_senha.php.
-       *
-       * Não usa o endpoint de verificação de cadastro.
-       */
+
       final resposta =
           await ApiService.instance
               .solicitarRecuperacaoSenha(
@@ -158,8 +144,6 @@ class _EsqueciSenhaScreenState
       setState(() {
         _reenviando = false;
 
-        // Limpa o código anterior para o usuário
-        // digitar o novo.
         _codigoController.clear();
       });
 
@@ -190,10 +174,6 @@ class _EsqueciSenhaScreenState
       );
     }
   }
-
-  // ============================================================
-  // ETAPA 2 - VALIDAR CÓDIGO
-  // ============================================================
 
   Future<void> _validarCodigo() async {
     final codigo =
@@ -247,10 +227,6 @@ class _EsqueciSenhaScreenState
       );
     }
   }
-
-  // ============================================================
-  // ETAPA 3 - NOVA SENHA
-  // ============================================================
 
   Future<void> _alterarSenha() async {
     final senha =
@@ -372,10 +348,6 @@ class _EsqueciSenhaScreenState
     );
   }
 
-  // ============================================================
-  // BUILD
-  // ============================================================
-
   @override
   Widget build(
     BuildContext context,
@@ -425,10 +397,6 @@ class _EsqueciSenhaScreenState
         return _buildEmail();
     }
   }
-
-  // ============================================================
-  // ETAPA EMAIL
-  // ============================================================
 
   Widget _buildEmail() {
     return SingleChildScrollView(
@@ -540,12 +508,6 @@ class _EsqueciSenhaScreenState
       ),
     );
   }
-
-  // ============================================================
-  // ETAPA CÓDIGO
-  //
-  // MESMO PADRÃO VISUAL DA CONFIRMAÇÃO DE CADASTRO
-  // ============================================================
 
   Widget _buildCodigo() {
     return SingleChildScrollView(
@@ -747,10 +709,6 @@ class _EsqueciSenhaScreenState
       ),
     );
   }
-
-  // ============================================================
-  // ETAPA NOVA SENHA
-  // ============================================================
 
   Widget _buildNovaSenha() {
     return SingleChildScrollView(

@@ -15,10 +15,6 @@ import 'chat_solicitacao_screen.dart';
 import 'icone_carro.dart';
 import 'perfil_componentes.dart';
 
-// ─────────────────────────────────────────────
-// CONFIGURAÇÃO DOS SERVIÇOS
-// ─────────────────────────────────────────────
-
 enum CategoriaServico { reboque, ajuda }
 
 class ServicoConfig {
@@ -98,10 +94,6 @@ const Map<String, ServicoConfig> tiposDeAjuda = {
     exigeDescricao: true,
   ),
 };
-
-// ─────────────────────────────────────────────
-// TELA 1 — RESUMO DO SERVIÇO
-// ─────────────────────────────────────────────
 
 class ResumoServicoScreen extends StatefulWidget {
   final ServicoConfig servico;
@@ -201,7 +193,6 @@ class _ResumoServicoScreenState
       return;
     }
 
-    // Seu banco atual só aceita Guincho Leve/Pesado.
     if (!_servico.isReboque) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1112,10 +1103,6 @@ class _ResumoServicoScreenState
   }
 }
 
-// ─────────────────────────────────────────────
-// TELA 2 — PROCURANDO / ACOMPANHANDO MOTORISTA
-// ─────────────────────────────────────────────
-
 class ProcurandoProfissionalScreen
     extends StatefulWidget {
   final ServicoConfig servico;
@@ -1149,11 +1136,6 @@ class _ProcurandoProfissionalScreenState
   static const Color cardEscuro =
       Color(0xFF1C2C3E);
 
-  // ─────────────────────────────────────────────
-  // CONFIGURAÇÃO DO ACOMPANHAMENTO
-  // ─────────────────────────────────────────────
-
-  // Atualiza a posição aproximadamente a cada 1 segundo.
   static const Duration intervaloAtualizacao =
       Duration(seconds: 1);
 
@@ -1169,7 +1151,6 @@ class _ProcurandoProfissionalScreenState
 
   Timer? _pollingTimer;
 
-  // Impede duas requisições simultâneas.
   bool _consultando = false;
 
   ServicoConfig get _servico => widget.servico;
@@ -1178,16 +1159,12 @@ class _ProcurandoProfissionalScreenState
 
   BitmapDescriptor? _iconeCarro;
 
-  // Rota completa até o cliente. A linha mostrada é o trecho que falta,
-  // recortado a partir da posição do motorista — sem pedir uma rota nova
-  // ao servidor de rotas a cada 2 segundos.
   List<LatLng> _rotaMotorista = [];
   DateTime? _ultimaBuscaRota;
 
   bool _avaliacaoAberta = false;
   bool _avaliado = false;
 
-  // O texto do painel vem do status, não do texto do servidor.
   String get _mensagem {
     switch (_status) {
       case 'aceito':
@@ -1214,8 +1191,9 @@ class _ProcurandoProfissionalScreenState
   Set<Marker> _markers = {};
   Set<Polyline> _polylines = {};
 
-  // Guarda a última posição recebida.
   LatLng? _ultimaPosicaoMotorista;
+
+  bool _voltandoPorCancelamento = false;
 
   @override
   void initState() {
@@ -1235,10 +1213,8 @@ class _ProcurandoProfissionalScreenState
       if (mounted) setState(() => _iconeCarro = icone);
     });
 
-    // Consulta imediatamente ao abrir a tela.
     _consultarStatus();
 
-    // Depois continua consultando a cada 1 segundo.
     _pollingTimer = Timer.periodic(
       intervaloAtualizacao,
       (_) {
@@ -1258,13 +1234,8 @@ class _ProcurandoProfissionalScreenState
     super.dispose();
   }
 
-  // ─────────────────────────────────────────────
-  // CONSULTAR STATUS
-  // ─────────────────────────────────────────────
-
   Future<void> _consultarStatus() async {
-    // Se já existe uma consulta em andamento,
-    // não começa outra.
+
     if (_consultando) {
       return;
     }
@@ -1288,6 +1259,21 @@ class _ProcurandoProfissionalScreenState
       final motorista =
           resp['motorista'] as Map<String, dynamic>?;
 
+      // O cancelamento pode ter vindo do motorista (não desta tela). Nesse
+      // caso voltamos direto para o início, sem passar pela tela de
+      // "atendimento cancelado" com o botão — some daqui na hora, igual
+      // acontece do lado do motorista.
+      if (novoStatus == 'cancelado' &&
+          !_voltandoPorCancelamento) {
+        _voltandoPorCancelamento = true;
+
+        _pollingTimer?.cancel();
+
+        Navigator.of(context).pop();
+
+        return;
+      }
+
       setState(() {
         _status = novoStatus;
 
@@ -1297,10 +1283,6 @@ class _ProcurandoProfissionalScreenState
 
         _erro = false;
       });
-
-      // ─────────────────────────────────────────
-      // MOTORISTA ENCONTRADO
-      // ─────────────────────────────────────────
 
       if (motorista != null) {
         _abrirPainelMotorista();
@@ -1332,10 +1314,6 @@ class _ProcurandoProfissionalScreenState
         }
       }
 
-      // ─────────────────────────────────────────
-      // FINALIZAÇÃO
-      // ─────────────────────────────────────────
-
       if (novoStatus == 'concluido' ||
           novoStatus == 'cancelado') {
         _pollingTimer?.cancel();
@@ -1357,10 +1335,6 @@ class _ProcurandoProfissionalScreenState
     }
   }
 
-  // ─────────────────────────────────────────────
-  // ATUALIZA POSIÇÃO DO MOTORISTA
-  // ─────────────────────────────────────────────
-
   Future<void> _atualizarPosicaoMotorista(
     LatLng novaPosicao,
   ) async {
@@ -1372,11 +1346,6 @@ class _ProcurandoProfissionalScreenState
     _ultimaPosicaoMotorista =
         novaPosicao;
 
-    // O motorista anda pela ROTA DELE; esta tela desenha a linha com a
-    // SUA PRÓPRIA rota (pedida separadamente). As duas raramente batem
-    // rua a rua, então o carro aparecia ao lado da linha. Por isso,
-    // sempre que a posição reportada está perto da nossa rota, o carro
-    // é desenhado exatamente SOBRE a linha azul, não na posição crua.
     final posicaoNaLinha = _encaixarNaRota(novaPosicao);
 
     setState(() {
@@ -1414,7 +1383,6 @@ class _ProcurandoProfissionalScreenState
       return;
     }
 
-    // Com a rota em mãos, só recorta o trecho que falta.
     if (_rotaMotorista.length >= 2 &&
         _distanciaAoTrajeto(novaPosicao) < 250) {
       _desenharTrechoRestante(novaPosicao);
@@ -1422,8 +1390,6 @@ class _ProcurandoProfissionalScreenState
       return;
     }
 
-    // Sem rota (ou o motorista saiu dela): pede uma nova, no máximo
-    // uma vez a cada 5 segundos.
     final agora = DateTime.now();
 
     if (_ultimaBuscaRota != null &&
@@ -1439,10 +1405,6 @@ class _ProcurandoProfissionalScreenState
     );
   }
 
-  /// Ponto exatamente SOBRE a rota desenhada (_rotaMotorista), mais
-  /// próximo de [p]. Usado só para o desenho, nunca troca a posição
-  /// real guardada em _ultimaPosicaoMotorista (essa segue sendo a
-  /// reportada, usada em _kmFaltando e no cálculo de chegada).
   LatLng _encaixarNaRota(LatLng p) {
     if (_rotaMotorista.length < 2) return p;
 
@@ -1487,7 +1449,6 @@ class _ProcurandoProfissionalScreenState
     return melhor;
   }
 
-  /// Menor distância (em metros aproximados) do ponto até a rota.
   double _distanciaAoTrajeto(LatLng ponto) {
     var menor = double.infinity;
 
@@ -1500,7 +1461,6 @@ class _ProcurandoProfissionalScreenState
     return menor;
   }
 
-  /// Desenha só o trecho da rota que ainda falta, começando no motorista.
   void _desenharTrechoRestante(LatLng motorista) {
     if (!mounted) return;
 
@@ -1534,30 +1494,23 @@ class _ProcurandoProfissionalScreenState
     });
   }
 
-  // Verifica aproximadamente quantos metros
-  // o motorista se moveu.
   double _distanciaAproximada(
     LatLng a,
     LatLng b,
   ) {
-    const fatorLatitude = 111000.0;
+    const raioTerraMetros = 6371000.0;
 
-    final diferencaLatitude =
-        (a.latitude - b.latitude).abs();
+    final dLat = (b.latitude - a.latitude) * math.pi / 180;
+    final dLng = (b.longitude - a.longitude) * math.pi / 180;
 
-    final diferencaLongitude =
-        (a.longitude - b.longitude).abs();
+    final h = math.pow(math.sin(dLat / 2), 2) +
+        math.cos(a.latitude * math.pi / 180) *
+            math.cos(b.latitude * math.pi / 180) *
+            math.pow(math.sin(dLng / 2), 2);
 
-    final metrosLatitude =
-        diferencaLatitude * fatorLatitude;
+    final c = 2 * math.asin(math.sqrt(h.toDouble().clamp(0.0, 1.0)));
 
-    final metrosLongitude =
-        diferencaLongitude *
-            fatorLatitude *
-            0.85;
-
-    return metrosLatitude +
-        metrosLongitude;
+    return raioTerraMetros * c;
   }
 
   Future<void> _abrirAvaliacao() async {
@@ -1574,13 +1527,11 @@ class _ProcurandoProfissionalScreenState
     );
 
     if (enviou == true && mounted) {
-      // Avaliou: volta para o início.
+
       Navigator.of(context).pop();
     }
   }
 
-  // Centraliza no cliente (ponto de encontro), ou no guincho
-  // quando ele já está a caminho e o cliente está olhando o trajeto.
   void _centralizar() {
     final alvo = _ultimaPosicaoMotorista != null && _status != 'buscando'
         ? _ultimaPosicaoMotorista!
@@ -1592,10 +1543,6 @@ class _ProcurandoProfissionalScreenState
       ),
     );
   }
-
-  // ─────────────────────────────────────────────
-  // ABRIR PAINEL DO MOTORISTA
-  // ─────────────────────────────────────────────
 
   void _abrirPainelMotorista() {
     if (!_sheetController.isAttached) {
@@ -1622,10 +1569,6 @@ class _ProcurandoProfissionalScreenState
     }
   }
 
-  // ─────────────────────────────────────────────
-  // BUSCAR ROTA
-  // ─────────────────────────────────────────────
-
   Future<void> _buscarRota(
     LatLng origem,
     LatLng destino,
@@ -1638,7 +1581,6 @@ class _ProcurandoProfissionalScreenState
 
     _desenharTrechoRestante(origem);
   }
-
 
   String _labelStatusCliente(
     String status,
@@ -1682,8 +1624,6 @@ class _ProcurandoProfissionalScreenState
         : index;
   }
 
-  /// Quanto falta para o guincho chegar, em km. Usa o trajeto quando o
-  /// app já tem a rota; senão, a distância direta.
   double? get _kmFaltando {
     final motorista = _ultimaPosicaoMotorista;
 
@@ -1717,24 +1657,20 @@ class _ProcurandoProfissionalScreenState
     return _distanciaAproximada(motorista, widget.coordenada) / 1000;
   }
 
-  /// Tempo estimado a 40 km/h, a mesma velocidade do guincho no mapa.
   String? get _tempoChegada {
     final km = _kmFaltando;
 
     if (km == null || !km.isFinite) return null;
 
-    // Mesma regra da tela do motorista (km que faltam ÷ 40 km/h).
     return tempoChegadaTexto(km);
   }
 
-  /// Faixa com "chega em" e "distância", para o cliente acompanhar.
   Widget _buildChegadaCliente() {
     final km = _kmFaltando;
     final tempo = _tempoChegada;
 
     if (km == null || tempo == null) return const SizedBox.shrink();
 
-    // Depois de chegar, não faz sentido mostrar previsão.
     if (_status == 'no_local' ||
         _status == 'em_atendimento' ||
         _status == 'concluido' ||
@@ -1873,10 +1809,6 @@ class _ProcurandoProfissionalScreenState
       ),
     );
   }
-
-  // ─────────────────────────────────────────────
-  // CANCELAR
-  // ─────────────────────────────────────────────
 
   Future<bool?> _confirmarCancelamento() {
     return showModalBottomSheet<bool>(
@@ -2022,10 +1954,6 @@ class _ProcurandoProfissionalScreenState
     }
   }
 
-  // ─────────────────────────────────────────────
-  // INTERFACE
-  // ─────────────────────────────────────────────
-
   @override
   Widget build(BuildContext context) {
     final alturaTela =
@@ -2061,7 +1989,7 @@ class _ProcurandoProfissionalScreenState
             scrollGesturesEnabled: true,
             rotateGesturesEnabled: true,
             tiltGesturesEnabled: false,
-            // O mapa tem prioridade nos gestos (zoom com dois dedos).
+
             gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
               Factory<OneSequenceGestureRecognizer>(
                 () => EagerGestureRecognizer(),
@@ -2073,7 +2001,6 @@ class _ProcurandoProfissionalScreenState
             ),
           ),
 
-          // ── Único botão sobre o mapa: centralizar ──
           AnimatedBuilder(
             animation: _sheetController,
             builder: (context, _) {

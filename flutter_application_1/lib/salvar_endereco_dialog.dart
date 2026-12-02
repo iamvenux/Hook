@@ -18,8 +18,6 @@ IconData iconeDoTipo(String tipo) {
   }
 }
 
-/// Abre a folha para dar apelido e escolher o tipo do endereço.
-/// Retorna o [EnderecoSalvo] pronto (ainda não gravado) ou null se cancelar.
 Future<EnderecoSalvo?> mostrarSalvarEndereco(
   BuildContext context, {
   required String endereco,

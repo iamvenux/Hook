@@ -27,7 +27,6 @@ class _EnderecosSalvosScreenState extends State<EnderecosSalvosScreen> {
   Future<void> _carregar() async {
     final lista = await EnderecosStore.listarSalvos();
 
-    // Casa e Trabalho primeiro, depois os demais por nome.
     lista.sort((a, b) {
       int peso(String t) => t == 'casa' ? 0 : (t == 'trabalho' ? 1 : 2);
 
@@ -53,12 +52,9 @@ class _EnderecosSalvosScreenState extends State<EnderecosSalvosScreen> {
     return null;
   }
 
-  /// Última posição conhecida do aparelho (sem pedir GPS novo).
-  /// Serve só para a busca e o mapa começarem perto de você.
   Future<LatLng?> _posicaoConhecida() async {
     try {
-      // No emulador essa chamada pode demorar ou nunca responder: depois
-      // de 3 s segue sem posição, em vez de travar a tela.
+
       final p = await Geolocator.getLastKnownPosition().timeout(
         const Duration(seconds: 3),
         onTimeout: () => null,
@@ -66,7 +62,7 @@ class _EnderecosSalvosScreenState extends State<EnderecosSalvosScreen> {
 
       if (p != null) return LatLng(p.latitude, p.longitude);
     } catch (_) {
-      // sem posição: a busca procura no Brasil inteiro
+
     }
 
     return null;
@@ -134,8 +130,7 @@ class _EnderecosSalvosScreenState extends State<EnderecosSalvosScreen> {
       context,
       MaterialPageRoute(
         builder: (_) => EnderecoOverlay(
-          // enderecoAtual vazio: não oferece "usar minha localização";
-          // a coordenada só posiciona o pin inicial do mapa.
+
           enderecoAtual: '',
           coordenadaAtual: LatLng(e.lat, e.lng),
           titulo: 'Alterar "${e.apelido}"',

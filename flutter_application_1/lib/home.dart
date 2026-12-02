@@ -58,10 +58,6 @@ class _HomeScreenState
   List<Map<String, dynamic>>
       _veiculos = [];
 
-  // ============================================================
-  // INIT
-  // ============================================================
-
   @override
   void initState() {
     super.initState();
@@ -69,10 +65,6 @@ class _HomeScreenState
     _carregarVeiculos();
     _carregarLocalizacaoAtual();
   }
-
-  // ============================================================
-  // LOCALIZAÇÃO ATUAL DO CLIENTE
-  // ============================================================
 
   Future<void> _carregarLocalizacaoAtual() async {
     try {
@@ -140,66 +132,46 @@ class _HomeScreenState
         );
 
         if (placemarks.isNotEmpty) {
-          final p =
-              placemarks.first;
+          final p = placemarks.first;
 
-        final rua =
-            p.thoroughfare?.trim() ?? '';
+          final rua = p.thoroughfare?.trim() ?? '';
+          final numero = p.subThoroughfare?.trim() ?? '';
+          final bairro = p.subLocality?.trim() ?? '';
+          final cidade = p.locality?.trim() ?? '';
+          final estado = p.administrativeArea?.trim() ?? '';
+          final cep = p.postalCode?.trim() ?? '';
 
-        final numero =
-            p.subThoroughfare?.trim() ?? '';
+          final partes = <String>[];
 
-        final bairro =
-            p.subLocality?.trim() ?? '';
-
-        final cidade =
-            p.locality?.trim() ?? '';
-
-        final estado =
-            p.administrativeArea?.trim() ?? '';
-
-        final cep =
-            p.postalCode?.trim() ?? '';
-
-        final partes = <String>[];
-
-        if (rua.isNotEmpty) {
-          if (numero.isNotEmpty) {
-            partes.add('$rua, $numero');
-          } else {
-            partes.add(rua);
+          if (rua.isNotEmpty) {
+            if (numero.isNotEmpty) {
+              partes.add('$rua, $numero');
+            } else {
+              partes.add(rua);
+            }
           }
-        }
 
-        if (bairro.isNotEmpty) {
-          partes.add(bairro);
-        }
-
-        if (cidade.isNotEmpty) {
-          if (estado.isNotEmpty) {
-            partes.add('$cidade - $estado');
-          } else {
-            partes.add(cidade);
+          if (bairro.isNotEmpty) {
+            partes.add(bairro);
           }
-        }
 
-        if (cep.isNotEmpty) {
-          partes.add('CEP $cep');
-        }
+          if (cidade.isNotEmpty) {
+            if (estado.isNotEmpty) {
+              partes.add('$cidade - $estado');
+            } else {
+              partes.add(cidade);
+            }
+          }
 
-        if (partes.isNotEmpty) {
-          endereco = partes.join(', ');
-        }
+          if (cep.isNotEmpty) {
+            partes.add('CEP $cep');
+          }
 
           if (partes.isNotEmpty) {
-            endereco =
-                partes.join(', ');
+            endereco = partes.join(', ');
           }
         }
-      } catch (_) {
-        // Mantém "Localização atual" se
-        // o endereço não puder ser convertido.
-      }
+      } catch (_) {}
 
       if (!mounted) return;
 
@@ -222,10 +194,6 @@ class _HomeScreenState
       });
     }
   }
-
-  // ============================================================
-  // CARREGAR VEÍCULOS DO BANCO
-  // ============================================================
 
   Future<void> _carregarVeiculos() async {
     if (mounted) {
@@ -289,13 +257,6 @@ class _HomeScreenState
     }
   }
 
-  // ============================================================
-  // ABRIR TELA PARA ADICIONAR
-  // ============================================================
-
-  /// Deixa a pessoa corrigir o texto do ponto de encontro (número,
-  /// bloco, complemento, nome do prédio). O pino continua onde está:
-  /// quem manda no local é o mapa, este texto é o que o motorista lê.
   Future<void> _editarTextoEndereco() async {
     final novo = await showModalBottomSheet<String>(
       context: context,
@@ -336,16 +297,10 @@ class _HomeScreenState
 
     if (!mounted) return;
 
-    // A tela retorna true quando
-    // o veículo é salvo com sucesso.
     if (resultado == true) {
       await _carregarVeiculos();
     }
   }
-
-  // ============================================================
-  // BUILD
-  // ============================================================
 
   @override
   Widget build(
@@ -430,18 +385,11 @@ class _HomeScreenState
     );
   }
 
-  // ============================================================
-  // CONTEÚDO PRINCIPAL
-  // ============================================================
-
   Widget _buildConteudoResgate() {
     return Column(
       crossAxisAlignment:
           CrossAxisAlignment.start,
       children: [
-        // ======================================================
-        // LOCALIZAÇÃO
-        // ======================================================
 
         Container(
           padding:
@@ -521,9 +469,15 @@ class _HomeScreenState
 
                     Text(
                       _enderecoAtual,
+                      // Endereço completo pode ser bem longo — trava em 2
+                      // linhas com "..." pra não tomar a tela toda.
+                      maxLines: 2,
+                      overflow:
+                          TextOverflow
+                              .ellipsis,
                       style:
                           const TextStyle(
-                        fontSize: 15,
+                        fontSize: 13,
                         fontWeight:
                             FontWeight
                                 .w600,
@@ -546,8 +500,7 @@ class _HomeScreenState
                   ),
                 )
               else ...[
-                // Ajustar só o texto (número, bloco, complemento),
-                // sem mexer no pino do mapa.
+
                 GestureDetector(
                   onTap: _editarTextoEndereco,
                   child: Container(
@@ -655,10 +608,6 @@ class _HomeScreenState
           height: 24,
         ),
 
-        // ======================================================
-        // CABEÇALHO VEÍCULOS
-        // ======================================================
-
         Row(
           mainAxisAlignment:
               MainAxisAlignment
@@ -704,19 +653,11 @@ class _HomeScreenState
           height: 12,
         ),
 
-        // ======================================================
-        // VEÍCULOS
-        // ======================================================
-
         _buildVeiculos(),
 
         const SizedBox(
           height: 24,
         ),
-
-        // ======================================================
-        // TIPO DE REBOQUE
-        // ======================================================
 
         const Text(
           'TIPO DE REBOQUE',
@@ -769,10 +710,6 @@ class _HomeScreenState
         const SizedBox(
           height: 28,
         ),
-
-        // ======================================================
-        // SOLICITAR RESGATE
-        // ======================================================
 
         SizedBox(
           width:
@@ -831,10 +768,6 @@ class _HomeScreenState
       ],
     );
   }
-
-  // ============================================================
-  // LISTA DE VEÍCULOS
-  // ============================================================
 
   Widget _buildVeiculos() {
   if (_carregandoVeiculos) {
@@ -954,7 +887,6 @@ class _HomeScreenState
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
 
-            // Largura de cada card
             width: 180,
 
             padding: const EdgeInsets.all(14),
@@ -1096,10 +1028,6 @@ class _HomeScreenState
   );
 }
 
-  // ============================================================
-  // SOLICITAR
-  // ============================================================
-
   void _solicitarResgate() {
     if (_veiculos.isEmpty) {
       ScaffoldMessenger.of(context)
@@ -1211,10 +1139,6 @@ class _HomeScreenState
       ),
     );
   }
-
-  // ============================================================
-  // TIPO REBOQUE
-  // ============================================================
 
   Widget _buildTipoReboque(
     int index,
@@ -1343,10 +1267,6 @@ class _HomeScreenState
     );
   }
 
-  // ============================================================
-  // ÍCONE VEÍCULO
-  // ============================================================
-
   IconData _iconeVeiculo(
     String? tipo,
   ) {
@@ -1366,10 +1286,6 @@ class _HomeScreenState
     }
   }
 
-  // ============================================================
-  // CONVERTER ID
-  // ============================================================
-
   int? _paraInt(
     dynamic valor,
   ) {
@@ -1386,12 +1302,8 @@ class _HomeScreenState
     );
   }
 
-  // ============================================================
-  // BOTTOM NAV
-  // ============================================================
-
   Widget _buildBottomNav() {
-    // Sem altura fixa: a barra se ajusta à tela, à fonte e à área segura.
+
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.1,
       child: BottomNavigationBar(
@@ -1454,10 +1366,6 @@ class _HomeScreenState
   }
 
 }
-
-// ==============================================================
-// FOLHA: EDITAR O TEXTO DO PONTO DE ENCONTRO
-// ==============================================================
 
 class _EditarEnderecoSheet extends StatefulWidget {
   final String inicial;

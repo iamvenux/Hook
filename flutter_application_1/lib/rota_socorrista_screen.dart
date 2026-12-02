@@ -33,13 +33,9 @@ class ChamadoAceito {
   });
 }
 
-// ─────────────────────────────────────────────
-//  Tela de rota ativa do socorrista
-// ─────────────────────────────────────────────
 class RotaSocorristaScreen extends StatefulWidget {
   final ChamadoAceito chamado;
 
-  /// Posição atual do socorrista (simula GPS)
   final LatLng coordenadaSocorrista;
 
   const RotaSocorristaScreen({
@@ -53,7 +49,7 @@ class RotaSocorristaScreen extends StatefulWidget {
 }
 
 class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
-  // ── Cores ──
+
   static const Color azulPrincipal  = Color(0xFF1A7EF5);
   static const Color pretoPrincipal = Color(0xFF1A1A1A);
   static const Color cinzaTexto     = Color(0xFF8A8A8A);
@@ -61,8 +57,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
   static const Color verdeStatus    = Color(0xFF22C55E);
   static const Color vermelho       = Color(0xFFEF4444);
 
-  // ── Status do atendimento ─────────────────
-  // 0 = a caminho | 1 = no local | 2 = em atendimento | 3 = concluído
   int _statusIndex = 0;
 
   static const List<String> _rotulos = [
@@ -79,33 +73,21 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     'Atendimento concluído',
   ];
 
-  // ── Mapa ──────────────────────────────────
   GoogleMapController?  _mapController;
   Set<Marker>           _markers   = {};
   Set<Polyline>         _polylines = {};
 
   BitmapDescriptor? _iconeSocorrista;
 
-  // ── Painel ────────────────────────────────
   final DraggableScrollableController _sheetController =
       DraggableScrollableController();
   static const double _painelInicial = 0.40;
   static const double _painelExpandido = 0.72;
 
-  // ── Rota e simulação do trajeto ───────────
-  // Protótipo: o motorista não se desloca de verdade. O carro percorre a
-  // rota desenhada de 2 em 2 segundos, andando ~22 m por vez (40 km/h),
-  // e cada passo envia a posição ao servidor, então o cliente acompanha.
-  //
-  /// Quanto o carro anda por atualização: ~60 m a cada 2 segundos
-  /// (uns 108 km/h no papel, mas é protótipo: 3 km em ~1 min e meio).
   static const double _metrosPorPasso = 60;
 
-  /// Tamanho máximo do trajeto simulado. Se a rota pelas ruas for maior,
-  /// o carro começa mais à frente nela, em vez de a rota ser descartada.
   static const double _trajetoMaxKm = 3.5;
 
-  /// Quantos passos o trajeto inteiro tem (depende do tamanho dele).
   int get _passosSim {
     if (_comprimentoKm <= 0) return 1;
 
@@ -126,10 +108,14 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
   late LatLng _posSocorrista;
   Timer? _simTimer;
 
+  // Verifica de tempos em tempos se o CLIENTE cancelou pelo app dele — essa
+  // tela não tinha nenhuma forma de descobrir isso sozinha antes.
+  Timer? _statusCheckTimer;
+  bool _verificandoStatus = false;
+  bool _saindoPorCancelamento = false;
+
   BitmapDescriptor? _iconeCliente;
 
-  /// Coordenada do cliente, só quando o cadastro tem uma válida.
-  /// (0,0) ou valor fora de faixa = solicitação sem localização.
   LatLng? get _cliente {
     final c = widget.chamado.coordenadaUsuario;
 
@@ -143,14 +129,9 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     return valida ? c : null;
   }
 
-  // O app é um protótipo: o motorista pode estar longe do cliente (o GPS
-  // do emulador fica nos EUA) ou no mesmo lugar que ele. Fora da faixa
-  // abaixo, a simulação começa num ponto a 3 km do cliente — o trajeto
-  // nunca passa disso.
   static const double _limiteKm = 3;
   static const double _minimoKm = 0.8;
 
-  /// Distância de onde a simulação parte quando a posição real não serve.
   static const double _partidaKm = 3;
 
   static double _kmEntre(LatLng a, LatLng b) {
@@ -174,20 +155,18 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     final cliente = _cliente;
 
     if (cliente == null) {
-      // Sem localização do cliente não há trajeto para simular.
+
       _origem = widget.coordenadaSocorrista;
       _posSocorrista = _origem;
       _chegouAoCliente = true;
       _carregarIcones();
+      _iniciarChecagemStatus();
 
       return;
     }
 
     final dist = _kmEntre(widget.coordenadaSocorrista, cliente);
 
-    // Usa a posição real só quando ela faz sentido para o atendimento.
-    // Longe demais (GPS do emulador), colada no cliente ou inválida:
-    // parte de um ponto a 3 km.
     final posicaoServe =
         dist.isFinite && dist >= _minimoKm && dist <= _limiteKm;
 
@@ -196,14 +175,64 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
 
     _posSocorrista = _origem;
 
-    // Linha reta só como reserva (sem internet). O carro NÃO começa a
-    // andar nela: espera a rota pelas ruas, para seguir sempre a mesma
-    // linha azul, sem teletransporte quando a rota de ruas chega.
     _definirRota(_linhaReta(_origem, cliente), desenhar: false);
 
     _carregarIcones();
 
     _prepararEIniciar();
+
+    _iniciarChecagemStatus();
+  }
+
+  void _iniciarChecagemStatus() {
+    _statusCheckTimer?.cancel();
+
+    _statusCheckTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      _checarCancelamentoPeloCliente();
+    });
+  }
+
+  Future<void> _checarCancelamentoPeloCliente() async {
+    if (_verificandoStatus || _saindoPorCancelamento) return;
+
+    _verificandoStatus = true;
+
+    try {
+      final resp = await ApiService.instance.consultarSolicitacao(
+        widget.chamado.id,
+      );
+
+      if (!mounted) return;
+
+      final solicitacao = resp['solicitacao'] as Map<String, dynamic>?;
+      final status = solicitacao?['status'] as String?;
+
+      // Só nos importa o cancelamento feito do OUTRO lado (pelo cliente):
+      // quando é o próprio motorista que cancela, _cancelar() já fecha
+      // esta tela antes deste timer rodar de novo.
+      if (status == 'cancelado' && !_saindoPorCancelamento) {
+        _saindoPorCancelamento = true;
+
+        _statusCheckTimer?.cancel();
+        _simTimer?.cancel();
+
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('O cliente cancelou o atendimento.')),
+        );
+
+        await Future.delayed(const Duration(milliseconds: 1200));
+
+        if (!mounted) return;
+
+        Navigator.of(context).pop();
+      }
+    } catch (_) {
+      // Falha de rede pontual: tenta de novo no próximo ciclo do timer.
+    } finally {
+      _verificandoStatus = false;
+    }
   }
 
   bool _calculandoRota = true;
@@ -221,12 +250,12 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
   @override
   void dispose() {
     _simTimer?.cancel();
+    _statusCheckTimer?.cancel();
     _sheetController.dispose();
     _mapController?.dispose();
     super.dispose();
   }
 
-  /// Ponto de partida artificial, a [km] do cliente (a noroeste dele).
   static LatLng _pontoProximo(LatLng cliente, [double km = _partidaKm]) {
     final lado = km / math.sqrt(2);
 
@@ -254,7 +283,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     });
   }
 
-  // ─── Ícones ───────────────────────────────
   Future<void> _carregarIcones() async {
     final pin = await _criarIconePin(Colors.red);
     final carro = await criarIconeCarro();
@@ -278,7 +306,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     );
   }
 
-  // ─── Ícone pin vermelho (cliente) ─────────
   Future<BitmapDescriptor> _criarIconePin(Color cor) async {
     const size = 80.0;
     final recorder = ui.PictureRecorder();
@@ -307,9 +334,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     return BitmapDescriptor.fromBytes(data!.buffer.asUint8List());
   }
 
-  // ─── Rota pelas ruas (OSRM) ───────────────
-  // O servidor público às vezes falha; tentamos algumas vezes, porque
-  // com a rota o carro segue as ruas em vez de cortar em linha reta.
   Future<void> _buscarRota() async {
     for (var tentativa = 1; tentativa <= 3; tentativa++) {
       if (!mounted || _statusIndex > 0) return;
@@ -326,7 +350,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     );
   }
 
-  /// true = conseguiu a rota de ruas e já trocou a simulação por ela.
   Future<bool> _tentarRotaDeRuas() async {
     final cliente = _cliente;
 
@@ -345,8 +368,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
         comprimentoRota += _kmEntre(pontos[i - 1], pontos[i]);
       }
 
-      // Rota sem pé nem cabeça (não termina no cliente ou é absurda):
-      // fica a linha reta, que respeita o limite de 3 km.
       if (!comprimentoRota.isFinite ||
           comprimentoRota > 60 ||
           _kmEntre(pontos.last, cliente) > 1.5) {
@@ -358,16 +379,12 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
         return false;
       }
 
-      // Longa demais: em vez de jogar a rota fora (e fazer o carro
-      // cortar caminho em linha reta), o carro começa mais à frente
-      // dela. Assim ele segue exatamente a linha azul do mapa.
       final usados = _cortarInicio(pontos, _trajetoMaxKm);
 
       if (rota.duracaoSegundos > 0) {
         _minutosTotais = (rota.duracaoSegundos / 60).ceil();
       }
 
-      // Troca a linha reta pela rota de ruas sem perder o progresso.
       _origem = usados.first;
 
       _definirRota(usados);
@@ -376,13 +393,11 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
 
       return true;
     } catch (_) {
-      // Sem rota de ruas por enquanto: a linha reta já está valendo.
+
       return false;
     }
   }
 
-  /// Corta o começo da rota para ela ter no máximo [maxKm], mantendo o
-  /// fim (o cliente) e o caminho pelas ruas.
   static List<LatLng> _cortarInicio(List<LatLng> pontos, double maxKm) {
     var acumulado = 0.0;
     var i = pontos.length - 1;
@@ -398,7 +413,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     return pontos.sublist(i);
   }
 
-  // ─── Monta a rota usada pela simulação ────
   void _definirRota(
     List<LatLng> pontos, {
     bool desenhar = true,
@@ -408,8 +422,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
 
     if (cliente == null) return;
 
-    // Pontos repetidos zeram o comprimento da rota (e travavam a
-    // simulação): ficam de fora.
     final limpos = <LatLng>[];
 
     for (final p in pontos) {
@@ -420,7 +432,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
       }
     }
 
-    // A rota tem que terminar no cliente.
     if (limpos.isEmpty || _kmEntre(limpos.last, cliente) > 0.03) {
       limpos.add(cliente);
     }
@@ -433,8 +444,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
 
     final total = acum.last;
 
-    // Trajeto curto demais (origem praticamente sobre o cliente) ou
-    // absurdo (GPS em outro país): refaz a partir de um ponto a 3 km.
     if (!total.isFinite || total <= 0.05 || total > _limiteKm * 2.5) {
       if (jaAjustou) return;
 
@@ -460,7 +469,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     if (desenhar) _desenhar();
   }
 
-  /// Ponto da rota a [km] do início, com o índice do próximo vértice.
   (LatLng, int) _pontoEm(double km) {
     if (_rota.length < 2) return (_origem, _rota.length);
 
@@ -490,9 +498,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     );
   }
 
-  // ─── Desenho do mapa ──────────────────────
-  // Marcadores e linha são refeitos do zero a cada passo, a partir da
-  // rota e do progresso. Nada depende do que estava desenhado antes.
   void _desenhar({bool enviar = false}) {
     if (!mounted) return;
 
@@ -503,7 +508,7 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     var resto = <LatLng>[];
 
     if (_statusIndex > 0 && cliente != null) {
-      // Já chegou: o carro fica sobre o cliente.
+
       pos = cliente;
     } else if (_comprimentoKm > 0 && _rota.length >= 2) {
       final (p, i) = _pontoEm(_comprimentoKm * fracao);
@@ -588,7 +593,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     );
   }
 
-  // ─── Simulação ────────────────────────────
   void _iniciarSimulacao() {
     _simTimer?.cancel();
 
@@ -601,7 +605,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
       return;
     }
 
-    // O cliente já vê o carro no ponto de partida.
     _desenhar(enviar: true);
 
     _enquadrarMapa();
@@ -625,7 +628,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     });
   }
 
-  /// Quanto falta do trajeto, em km (anda junto com o carro).
   double get _kmRestantes {
     final fracao = (_passo / _passosSim).clamp(0.0, 1.0);
 
@@ -639,17 +641,15 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
         longitude: pos.longitude,
       );
     } catch (_) {
-      // sem rede por um instante: a próxima atualização corrige
+
     }
   }
 
-  /// "4 min" restantes, proporcional ao trecho já percorrido.
   String get _tempoRestante {
     if (_comprimentoKm <= 0) return '--';
 
     if (_statusIndex > 0 || _chegouAoCliente) return 'Chegou';
 
-    // Mesma regra do cliente: minutos = km que faltam ÷ 40 km/h.
     return tempoChegadaTexto(_kmRestantes);
   }
 
@@ -667,11 +667,9 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     );
   }
 
-  // ─── Avançar status ───────────────────────
   Future<void> _avancarStatus() async {
     if (_statusIndex >= _rotulos.length - 1) return;
 
-    // "Cheguei" só depois que o carro chegou até o cliente.
     if (_statusIndex == 0 && !_chegouAoCliente) return;
 
     final proximoIndex = _statusIndex + 1;
@@ -691,7 +689,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
 
       if (!mounted) return;
 
-      // "Cheguei": o carro para em cima do cliente.
       if (proximoIndex == 1) {
         _simTimer?.cancel();
 
@@ -703,7 +700,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
           _statusIndex = proximoIndex;
         });
 
-        // Concluiu: já abre a avaliação do cliente.
         if (proximoIndex == _rotulos.length - 1) {
           _abrirAvaliacao();
         }
@@ -734,12 +730,10 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     if (enviou == true && mounted) {
       _simTimer?.cancel();
 
-      // Avaliou: volta para o início do motorista.
       Navigator.of(context).pop();
     }
   }
 
-  // ─── Cancelar ─────────────────────────────
   Future<void> _cancelar() async {
     final confirmar = await showModalBottomSheet<bool>(
       context: context,
@@ -842,7 +836,9 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
         status: 'cancelado',
       );
 
+      _saindoPorCancelamento = true;
       _simTimer?.cancel();
+      _statusCheckTimer?.cancel();
 
       if (!mounted) return;
 
@@ -869,7 +865,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     );
   }
 
-  // ─── Build ────────────────────────────────
   @override
   Widget build(BuildContext context) {
     final alturaTela  = MediaQuery.of(context).size.height;
@@ -880,7 +875,7 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
       backgroundColor: Colors.white,
       body: Stack(
         children: [
-          // ── Mapa ────────────────────────────
+
           GoogleMap(
             initialCameraPosition: CameraPosition(
               target: _origem,
@@ -902,7 +897,7 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
             mapToolbarEnabled: false,
             compassEnabled: false,
             padding: EdgeInsets.only(bottom: paddingMapa),
-            // O mapa tem prioridade nos gestos (zoom com dois dedos).
+
             gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
               Factory<OneSequenceGestureRecognizer>(
                 () => EagerGestureRecognizer(),
@@ -910,7 +905,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
             },
           ),
 
-          // ── Único botão sobre o mapa: centralizar ──
           AnimatedBuilder(
             animation: _sheetController,
             builder: (context, _) {
@@ -943,7 +937,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
             },
           ),
 
-          // ── Painel deslizante ───────────────
           DraggableScrollableSheet(
             controller: _sheetController,
             initialChildSize: _painelInicial,
@@ -979,7 +972,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
                       ),
                     ),
 
-                    // ── Título + tempo ─────────
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1022,12 +1014,10 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
 
                     const SizedBox(height: 14),
 
-                    // ── Linha de andamento (estilo Uber) ──
                     _buildProgresso(),
 
                     const SizedBox(height: 20),
 
-                    // ── Cliente ─────────────────
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
@@ -1100,7 +1090,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
 
                     const SizedBox(height: 18),
 
-                    // ── Mensagem ────────────────
                     SizedBox(
                       width: double.infinity,
                       height: 50,
@@ -1127,7 +1116,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
 
                     const SizedBox(height: 12),
 
-                    // ── Ação principal ──────────
                     if (!concluido)
                       SizedBox(
                         width: double.infinity,
@@ -1208,7 +1196,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     );
   }
 
-  // ─── Linha de andamento ───────────────────
   Widget _buildProgresso() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1252,7 +1239,6 @@ class _RotaSocorristaScreenState extends State<RotaSocorristaScreen> {
     );
   }
 
-  // ─── Conclusão ────────────────────────────
   Widget _buildConcluido() {
     return Column(
       children: [
